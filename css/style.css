@@ -57,7 +57,9 @@ body {
   margin: 0 auto;
   min-height: 100dvh;
   background:
-    radial-gradient(110% 42% at 50% -6%, rgba(59, 228, 119, 0.05), transparent 62%),
+    radial-gradient(110% 42% at 50% -6%, rgba(59, 228, 119, 0.055), transparent 62%),
+    radial-gradient(80% 40% at 100% 30%, rgba(77, 130, 255, 0.03), transparent 60%),
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(255, 255, 255, 0.006) 3px 4px),
     var(--negro);
   display: flex;
   flex-direction: column;
@@ -325,7 +327,7 @@ h3.display { font-size: 20px; }
   border: 1px solid var(--borde);
   border-radius: var(--radio);
   padding: 16px;
-  box-shadow: var(--sombra);
+  box-shadow: var(--sombra), inset 0 1px 0 rgba(255, 255, 255, 0.045);
 }
 .tarjeta + .tarjeta, .apilado > * + * { margin-top: 12px; }
 
@@ -367,14 +369,31 @@ h3.display { font-size: 20px; }
   letter-spacing: 0.04em;
   text-transform: uppercase;
   padding: 16px;
-  border-radius: 14px;
+  border-radius: 4px;
+  /* corte diagonal estilo broadcast en dos esquinas */
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
   cursor: pointer;
   color: var(--acento-tinta);
-  background: var(--acento);
-  box-shadow: 0 6px 24px rgba(59, 228, 119, 0.28);
+  background: linear-gradient(115deg, var(--acento) 0%, #2fca67 100%);
+  filter: drop-shadow(0 6px 20px rgba(59, 228, 119, 0.3));
   transition: transform 0.08s ease, filter 0.15s;
   text-align: center;
+  position: relative;
 }
+.btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.25) 48%, transparent 60%);
+  transform: translateX(-120%);
+  animation: btnShine 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes btnShine {
+  0%, 72% { transform: translateX(-120%); }
+  88%, 100% { transform: translateX(120%); }
+}
+.btn-ghost::after, .btn-peligro::after, .btn-mini::after { animation: none; content: none; }
 .btn:active { transform: scale(0.975); filter: brightness(1.1); }
 .btn + .btn { margin-top: 10px; }
 
@@ -382,14 +401,14 @@ h3.display { font-size: 20px; }
   background: var(--panel-2);
   color: var(--texto);
   border: 1px solid var(--borde-2);
-  box-shadow: none;
+  filter: none;
 }
 .btn-oro {
-  background: linear-gradient(180deg, var(--oro-1), var(--oro-2));
+  background: linear-gradient(115deg, var(--oro-1), var(--oro-2));
   color: #241a05;
-  box-shadow: 0 6px 24px rgba(246, 220, 125, 0.25);
+  filter: drop-shadow(0 6px 20px rgba(246, 220, 125, 0.28));
 }
-.btn-peligro { background: var(--rojo); color: #fff; box-shadow: none; }
+.btn-peligro { background: var(--rojo); color: #fff; filter: none; }
 .btn-mini { padding: 10px 14px; font-size: 12.5px; width: auto; border-radius: 11px; }
 .btn:disabled { opacity: 0.35; pointer-events: none; }
 .btn .btn-sub { display: block; font-size: 11px; font-weight: 700; opacity: 0.7; text-transform: none; letter-spacing: 0; margin-top: 2px; }
@@ -519,6 +538,32 @@ h3.display { font-size: 20px; }
 /* ---------------- CAMISETA ---------------- */
 
 .camiseta { display: inline-block; flex-shrink: 0; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.5)); }
+
+/* escudo real con respaldo de camiseta */
+.escudo-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+}
+.escudo-wrap img { width: 100%; height: 100%; object-fit: contain; }
+.escudo-wrap .camiseta { display: none; }
+.escudo-wrap.sin-img img { display: none; }
+.escudo-wrap.sin-img .camiseta { display: block; }
+
+/* escudo gigante de fondo en la hero card, estilo menú de consola */
+.hero-marca {
+  position: absolute;
+  right: -18px;
+  bottom: -30px;
+  width: 150px;
+  height: 150px;
+  object-fit: contain;
+  opacity: 0.09;
+  pointer-events: none;
+  filter: saturate(0.6);
+}
 .avatar-marco {
   width: 96px; height: 96px;
   border-radius: 50%;

@@ -19,6 +19,17 @@
     return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
   }
 
+  // escudo real del club con la camiseta como respaldo si falta la imagen
+  function escudoSrc(id) {
+    return (window.ESCUDOS_B64 && window.ESCUDOS_B64[id]) || 'assets/escudos/' + id + '.png';
+  }
+  function escudoHTML(club, size) {
+    size = size || 34;
+    return '<span class="escudo-wrap" style="width:' + size + 'px;height:' + size + 'px">' +
+      '<img src="' + escudoSrc(club.id) + '" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'sin-img\')">' +
+      camisetaSVG(club.c1, club.c2, Math.round(size * 0.94)) + '</span>';
+  }
+
   function camisetaSVG(c1, c2, size) {
     size = size || 34;
     return '<svg class="camiseta" width="' + size + '" height="' + size + '" viewBox="0 0 48 48">' +
@@ -170,7 +181,7 @@
       '<div class="hero-sub">' + club.n + (p.prestamo ? ' <span style="color:var(--amarillo)">(PRÉSTAMO)</span>' : '') + ' · ' + G.anio + ' · ' + p.edad + ' AÑOS</div>' +
       '<div class="hero-forma">' + formaLabel(p.forma) + ' · <span style="color:var(--texto)">' + Engine.rolNombre(p.rol) + '</span></div>' +
       '</div>' +
-      '<div class="hero-camiseta">' + camisetaSVG(club.c1, club.c2, 42) + '</div>' +
+      '<div class="hero-camiseta">' + escudoHTML(club, 46) + '</div>' +
       '</div>';
 
     let cuerpo = '';
@@ -202,6 +213,7 @@
     }
 
     return '<div class="hero" style="--club-tinte:' + hexA(club.c1 === '#FFFFFF' ? club.c2 : club.c1, 0.2) + ';--club-c1:' + club.c1 + ';--club-c2:' + club.c2 + '">' +
+      '<img class="hero-marca" src="' + escudoSrc(club.id) + '" alt="" onerror="this.remove()">' +
       '<div class="hero-franja"></div>' + top + cuerpo + '</div>';
   }
 
@@ -213,7 +225,7 @@
     const p = G.p;
     const club = DATA.club(p.clubId);
     const liga = DATA.liga(p.ligaId);
-    $('#hud-club').innerHTML = camisetaSVG(club.c1, club.c2, 30) +
+    $('#hud-club').innerHTML = escudoHTML(club, 30) +
       '<div><div class="club-nombre">' + club.n + '</div><div class="club-liga">' + liga.bandera + ' ' + liga.n + '</div></div>';
     $('#hud-fecha').textContent = G.anio + ' · ' + p.edad + ' años';
     $('#hud-dinero').textContent = U.money(p.dinero);
@@ -415,7 +427,7 @@
         '<h2 class="display" style="margin:8px 0 4px">TU PRIMER CLUB</h2>' +
         '<p class="mini dim" style="margin-bottom:14px">Arrancás a los 16 en la Primera Nacional 🇦🇷. Este va a ser <b style="color:var(--texto)">el club de tu barrio</b> para siempre.</p>' +
         '<div class="lista-clubes" id="s-club">' +
-        clubes.map(c => '<button class="club-opcion ' + (cfg.clubId === c.id ? 'activo' : '') + '" data-v="' + c.id + '">' + camisetaSVG(c.c1, c.c2, 28) + '<span>' + c.n + '</span></button>').join('') +
+        clubes.map(c => '<button class="club-opcion ' + (cfg.clubId === c.id ? 'activo' : '') + '" data-v="' + c.id + '">' + escudoHTML(c, 30) + '<span>' + c.n + '</span></button>').join('') +
         '</div>' +
         '<button class="btn foco" id="b-sig" style="margin-top:14px">▶ EMPEZAR MI CARRERA</button>' +
         '<button class="btn btn-ghost" id="b-atras">VOLVER</button>',
@@ -475,7 +487,7 @@
       '<div class="eyebrow">Temporada ' + Engine.G.anio + ' · Primera Nacional</div>' +
       '<h1 class="display" style="margin:8px 0 14px">EL DÍA UNO</h1>' +
       '<div class="tarjeta">' +
-      '<div class="fila" style="margin-bottom:10px">' + camisetaSVG(club.c1, club.c2, 44) + '<div><b>' + club.n + '</b><div class="mini dim">Tu casa. Tu barrio. Tu gente.</div></div></div>' +
+      '<div class="fila" style="margin-bottom:10px">' + escudoHTML(club, 44) + '<div><b>' + club.n + '</b><div class="mini dim">Tu casa. Tu barrio. Tu gente.</div></div></div>' +
       '<p>Tenés <b>16 años</b>, un bolso con dos mudas y los botines que te regaló tu vieja. El DT, <b>' + Engine.G.dtNombre + '</b>, te mira de arriba a abajo en tu primer entrenamiento:</p>' +
       '<p style="margin-top:10px"><i>"Acá los pibes no se hacen: se hacen ver. Mostrame algo, ' + U.esc(p.apodo) + '."</i></p>' +
       '</div>' +
@@ -651,9 +663,9 @@
       '<div class="eyebrow rojo">' + U.esc(prep.compNombre) + '</div>' +
       '<div class="tarjeta" style="margin-top:10px">' +
       '<div class="vs">' +
-      '<div class="vs-equipo">' + camisetaSVG(club.c1, club.c2, 46) + club.n + '</div>' +
+      '<div class="vs-equipo">' + escudoHTML(club, 54) + club.n + '</div>' +
       '<div class="vs-x">VS</div>' +
-      '<div class="vs-equipo">' + camisetaSVG(rival.c1, rival.c2, 46) + rival.n + '</div>' +
+      '<div class="vs-equipo">' + escudoHTML(rival, 54) + rival.n + '</div>' +
       '</div>' +
       '<p class="mini dim centrado" style="margin-top:12px">' + prep.contexto + '</p>' +
       '</div>' +
@@ -1006,7 +1018,7 @@
         const c = DATA.club(o.clubId);
         const l = DATA.liga(o.ligaId);
         return '<div class="tarjeta" style="margin-top:10px">' +
-          '<div class="fila">' + camisetaSVG(c.c1, c.c2, 40) +
+          '<div class="fila">' + escudoHTML(c, 44) +
           '<div style="flex:1;min-width:0"><b>' + c.n + '</b><div class="mini dim">' + l.bandera + ' ' + l.n + '</div></div>' +
           '<div style="text-align:right"><div style="font-weight:800;color:var(--amarillo)">' + U.money(o.sueldo) + '</div><div class="mini dim">por año · ' + o.anios + ' años</div></div></div>' +
           '<div style="margin-top:8px">' + chipRol(o) + '</div>' +
@@ -1018,7 +1030,7 @@
         const c = DATA.club(of.prestamo.clubId);
         const l = DATA.liga(of.prestamo.ligaId);
         return '<div class="tarjeta" style="margin-top:10px;border-color:rgba(255,211,77,0.35)">' +
-          '<div class="fila">' + camisetaSVG(c.c1, c.c2, 40) +
+          '<div class="fila">' + escudoHTML(c, 44) +
           '<div style="flex:1;min-width:0"><b>Préstamo a ' + c.n + '</b><div class="mini dim">' + l.bandera + ' ' + l.n + ' · 1 temporada</div></div></div>' +
           '<div style="margin-top:8px"><span class="fx-chip">Serías: TITULAR</span><span class="fx-chip" style="margin-left:6px">+Minutos = +Desarrollo</span></div>' +
           '<p class="mini dim" style="margin-top:8px">' + of.prestamo.nota + '</p>' +
@@ -1026,7 +1038,7 @@
           '</div>';
       })() : '') +
       (of.renovacion && expira ? '<div class="tarjeta" style="margin-top:10px">' +
-        '<div class="fila">' + camisetaSVG(DATA.club(p.clubId).c1, DATA.club(p.clubId).c2, 40) +
+        '<div class="fila">' + escudoHTML(DATA.club(p.clubId), 44) +
         '<div style="flex:1"><b>Renovar con ' + DATA.club(p.clubId).n + '</b><div class="mini dim">El club quiere que te quedes</div></div>' +
         '<div style="text-align:right"><div style="font-weight:800;color:var(--amarillo)">' + U.money(of.renovacion.sueldo) + '</div><div class="mini dim">por año · ' + of.renovacion.anios + ' años</div></div></div>' +
         '<button class="btn btn-mini btn-ghost" id="b-renovar" style="margin-top:10px">RENOVAR</button></div>' : '') +
