@@ -160,7 +160,7 @@
 
     const top =
       '<div class="hero-top">' +
-      '<div><div class="hero-media">' + Engine.overall(p) + '</div><div class="hero-media-label">MEDIA</div></div>' +
+      '<div class="media-ring" style="--forma:' + Math.round(p.forma) + '"><div><div class="hero-media">' + Engine.overall(p) + '</div><div class="hero-media-label">MEDIA</div></div></div>' +
       '<div class="hero-id">' +
       '<div class="hero-nombre">' + U.esc(p.apodo) + ' <span class="hero-dorsal">· LA ' + p.dorsal + '</span></div>' +
       '<div class="hero-sub">' + club.n + ' · ' + G.anio + ' · ' + p.edad + ' AÑOS</div>' +
@@ -197,7 +197,8 @@
         '<div class="fase-d">' + f.d + '</div></div>';
     }
 
-    return '<div class="hero" style="--club-tinte:' + hexA(club.c1 === '#FFFFFF' ? club.c2 : club.c1, 0.2) + '">' + top + cuerpo + '</div>';
+    return '<div class="hero" style="--club-tinte:' + hexA(club.c1 === '#FFFFFF' ? club.c2 : club.c1, 0.2) + ';--club-c1:' + club.c1 + ';--club-c2:' + club.c2 + '">' +
+      '<div class="hero-franja"></div>' + top + cuerpo + '</div>';
   }
 
   function hud() {
@@ -214,14 +215,33 @@
     $('#hud-dinero').textContent = U.money(p.dinero);
   }
 
-  function poner(html, sinTabs) {
+  // poner(html, opts) — opts.anim=false: re-render sin animación ni salto de scroll
+  function poner(html, opts) {
+    if (typeof opts === 'boolean') opts = { sinTabs: opts };
+    opts = opts || {};
     const sc = screen();
-    sc.classList.toggle('sin-tabs', !!sinTabs);
+    sc.classList.toggle('sin-tabs', !!opts.sinTabs);
+    const y = window.scrollY;
+    sc.classList.remove('anima');
     sc.innerHTML = html;
-    sc.style.animation = 'none';
-    void sc.offsetHeight;
-    sc.style.animation = '';
-    window.scrollTo(0, 0);
+    if (opts.anim === false) {
+      window.scrollTo(0, y);
+    } else {
+      void sc.offsetHeight;
+      sc.classList.add('anima');
+      window.scrollTo(0, 0);
+    }
+  }
+
+  // feedback táctil al elegir una carta: marca la elegida y demora el cambio
+  function alElegir(botones, fn) {
+    botones.forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.lock) return;
+      botones.forEach(x => { x.dataset.lock = '1'; if (x !== b) x.classList.add('descartada'); });
+      b.classList.add('elegida');
+      U.vibrate(12);
+      setTimeout(() => fn(b), 240);
+    }));
   }
 
   function marcarTab(t) {
@@ -313,6 +333,7 @@
   }
 
   function crear2() {
+    let primera = true;
     function render() {
       poner(
         '<div class="paso-num">PASO 2 DE 4</div>' +
@@ -328,8 +349,9 @@
         '</div>' +
         '<button class="btn" id="b-sig">SEGUIR</button>' +
         '<button class="btn btn-ghost" id="b-atras">VOLVER</button>',
-        true
+        { sinTabs: true, anim: primera }
       );
+      primera = false;
       const bind = (sel, key) => {
         document.querySelectorAll(sel + ' button').forEach(b => b.onclick = () => { cfg.look[key] = b.dataset.v; render(); });
       };
@@ -342,6 +364,7 @@
 
   function crear3() {
     const NUM = { DEL: 9, EXT: 11, MED: 10, DEF: 2, ARQ: 1 };
+    let primera = true;
     function render() {
       poner(
         '<div class="paso-num">PASO 3 DE 4</div>' +
@@ -364,8 +387,9 @@
         '</div>' +
         '<button class="btn" id="b-sig">SEGUIR</button>' +
         '<button class="btn btn-ghost" id="b-atras">VOLVER</button>',
-        true
+        { sinTabs: true, anim: primera }
       );
+      primera = false;
       document.querySelectorAll('#s-pos .pos-carta').forEach(b => b.onclick = () => { cfg.pos = b.dataset.v; render(); });
       const bind = (sel, key) => {
         document.querySelectorAll(sel + ' button').forEach(b => b.onclick = () => { cfg[key] = b.dataset.v; render(); });
@@ -380,6 +404,7 @@
   function crear4() {
     const clubes = DATA.LIGAS.argB.clubes;
     if (!cfg.clubId) cfg.clubId = clubes[0].id;
+    let primera = true;
     function render() {
       poner(
         '<div class="paso-num">PASO 4 DE 4</div>' +
@@ -390,8 +415,9 @@
         '</div>' +
         '<button class="btn foco" id="b-sig" style="margin-top:14px">▶ EMPEZAR MI CARRERA</button>' +
         '<button class="btn btn-ghost" id="b-atras">VOLVER</button>',
-        true
+        { sinTabs: true, anim: primera }
       );
+      primera = false;
       document.querySelectorAll('#s-club button').forEach(b => b.onclick = () => { cfg.clubId = b.dataset.v; render(); });
       $('#b-sig').onclick = () => {
         if (cfg.modo === 'dia') U.save('diaJugado', U.todayKey());
@@ -464,36 +490,48 @@
   }
 
   // ---- PRETEMPORADA: EL DADO ----
+  function caraDado(n) {
+    const mapa = {
+      1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
+    };
+    let dots = '';
+    for (let i = 0; i < 9; i++) dots += '<i class="' + (mapa[n].includes(i) ? 'on' : '') + '"></i>';
+    return dots;
+  }
+
   function rPretemporada(beat) {
     if (beat.hecho) { continuar(); return; }
-    if (beat.mejoras) return rMejoras(beat);
+    if (beat.mejoras) return rMejoras(beat, true);
     poner(
       heroHTML('full') +
       '<div class="tarjeta dado-zona">' +
-      '<div class="dado" id="dado">' +
-      '<span class="punto" style="top:16px;left:16px"></span>' +
-      '<span class="punto" style="top:16px;right:16px"></span>' +
-      '<span class="punto" style="top:50%;left:50%;transform:translate(-50%,-50%)"></span>' +
-      '<span class="punto" style="bottom:16px;left:16px"></span>' +
-      '<span class="punto" style="bottom:16px;right:16px"></span>' +
-      '</div>' +
+      '<div class="dado-escena"><div class="dado3d" id="dado">' +
+      '<div class="cara f1">' + caraDado(1) + '</div>' +
+      '<div class="cara f2">' + caraDado(6) + '</div>' +
+      '<div class="cara f3">' + caraDado(3) + '</div>' +
+      '<div class="cara f4">' + caraDado(4) + '</div>' +
+      '<div class="cara f5">' + caraDado(2) + '</div>' +
+      '<div class="cara f6">' + caraDado(5) + '</div>' +
+      '</div><div class="dado-sombra" id="dado-sombra"></div></div>' +
       '<h2 class="display">PRETEMPORADA ' + Engine.G.anio + '</h2>' +
       '<p class="mini dim" style="margin-top:6px">El dado decide qué te ofrece el verano.<br>Vos decidís qué hacer con eso.</p>' +
       '</div>' +
       '<button class="btn foco" id="b-dado" style="margin-top:14px">🎲 TIRAR EL DADO</button>'
     );
     $('#b-dado').onclick = () => {
-      $('#b-dado').disabled = true;
-      $('#dado').classList.add('girando');
-      U.vibrate([15, 40, 15, 40, 30]);
-      setTimeout(() => {
-        Engine.tirarDado(beat);
-        rMejoras(beat);
-      }, 1000);
+      const btn = $('#b-dado');
+      btn.disabled = true;
+      const dado = $('#dado');
+      dado.classList.add('rodando');
+      $('#dado-sombra').classList.add('rodando');
+      U.vibrate([15, 40, 15, 40, 30, 60]);
+      Engine.tirarDado(beat);
+      setTimeout(() => { dado.classList.remove('rodando'); dado.classList.add('clavado'); U.vibrate(30); }, 1250);
+      setTimeout(() => rMejoras(beat), 1750);
     };
   }
 
-  function rMejoras(beat) {
+  function rMejoras(beat, sinAnim) {
     const mejoras = beat.mejoras.map(id => CONTENT.MEJORAS.find(m => m.id === id)).filter(Boolean);
     poner(
       heroHTML('mini') +
@@ -509,7 +547,7 @@
         '</button>'
       ).join('')
     );
-    document.querySelectorAll('.opcion').forEach(b => b.onclick = () => {
+    alElegir([...document.querySelectorAll('.opcion')], b => {
       const m = mejoras[+b.dataset.i];
       const r = Engine.elegirMejora(beat, m.id);
       hud();
@@ -549,7 +587,7 @@
         '</button>'
       ).join('')
     );
-    document.querySelectorAll('.opcion').forEach(b => b.onclick = () => {
+    alElegir([...document.querySelectorAll('.opcion')], b => {
       const op = e.ops[+b.dataset.i];
       const r = Engine.resolverOpcion(e, op);
       beat.resuelto = true; Engine.guardar(); hud();
@@ -597,14 +635,15 @@
   }
 
   // ---- PARTIDO INTERACTIVO ----
-  function rPartido(beat) {
+  function rPartido(beat, sinAnim) {
     const prep = Engine.prepararPartido(beat);
     if (prep.resultado) return rPartidoResultado(beat);
     const p = Engine.G.p;
     const club = DATA.club(p.clubId);
     const rival = DATA.club(prep.rivalId);
     const hechos = prep.resueltos.length;
-    poner(
+    const poner2 = html => poner(html, { anim: !sinAnim });
+    poner2(
       '<div class="eyebrow rojo">' + U.esc(prep.compNombre) + '</div>' +
       '<div class="tarjeta" style="margin-top:10px">' +
       '<div class="vs">' +
@@ -627,13 +666,13 @@
       const i = prep.resueltos.length;
       const momento = prep.momentos[i];
       const dif = difMinijuego(beat.kind === 'final' ? 0.18 : 0.05);
-      const res = await MG.play(momento.tipo, { dif, ctx: prep.compNombre });
+      const res = await MG.play(momento.tipo, { dif, ctx: prep.compNombre, equipo: { c1: club.c1, c2: club.c2 } });
       Engine.registrarMomento(beat, res.score);
       if (prep.resueltos.length >= prep.momentos.length) {
         Engine.terminarPartido(beat);
         rPartidoResultado(beat);
       } else {
-        rPartido(beat);
+        rPartido(beat, true);
       }
     };
   }
@@ -701,7 +740,7 @@
       '</div>' +
       '<p class="mini dim centrado" style="margin-top:10px">Acá no hay chips: las consecuencias se descubren. 🎲</p>'
     );
-    document.querySelectorAll('#ops .opcion').forEach(b => b.onclick = () => {
+    alElegir([...document.querySelectorAll('#ops .opcion')], b => {
       const op = ev.ops[+b.dataset.i];
       const r = Engine.resolverOpcion(ev, op);
       beat.resuelto = true; Engine.guardar(); hud();
@@ -751,7 +790,8 @@
         $('#b-cont').onclick = despues;
       }
     }, 100);
-    document.querySelectorAll('#ops .opcion').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#ops .opcion').forEach(b => b.addEventListener('click', () => clearInterval(entrevistaTimer)));
+    alElegir([...document.querySelectorAll('#ops .opcion')], b => {
       clearInterval(entrevistaTimer);
       const op = ent.ops[+b.dataset.i];
       const r = Engine.resolverOpcion(ent, op);
@@ -813,7 +853,9 @@
       if (p.pos === 'ARQ') tipo = 'atajada';
       else if (esFinal) tipo = 'penales';
       else tipo = U.pick({ DEL: ['penal', 'manoAMano', 'cabezazo'], EXT: ['tiroLibre', 'manoAMano'], MED: ['tiroLibre', 'penal'], DEF: ['cabezazo', 'penal'] }[p.pos]);
-      const res = await MG.play(tipo, { dif: difMinijuego(0.15 + t.rondaIdx * 0.05), ctx: ronda.nombre + ' · vs ' + ronda.rival.n, gold: esFinal });
+      const COLORES_NAC = { ARG: ['#9CCDEB', '#FFFFFF'], BRA: ['#FFD34D', '#009C3B'], URU: ['#7EC8E3', '#111'], COL: ['#FFD34D', '#003087'], CHI: ['#C8102E', '#00297b'], PAR: ['#C8102E', '#FFF'], ECU: ['#FFD34D', '#003087'], PER: ['#FFF', '#C8102E'], BOL: ['#0B6E4F', '#C8102E'], VEN: ['#7B0000', '#FFF'], MEX: ['#0B6E4F', '#FFF'], USA: ['#FFF', '#002868'] };
+      const cn = COLORES_NAC[p.nacion] || ['#3BE477', '#0b3f23'];
+      const res = await MG.play(tipo, { dif: difMinijuego(0.15 + t.rondaIdx * 0.05), ctx: ronda.nombre + ' · vs ' + ronda.rival.n, gold: esFinal, equipo: { c1: cn[0], c2: cn[1] } });
       const r = Engine.torneoRonda(beat, res.score);
       hud();
       if (r.campeon) confetti(true);
@@ -884,8 +926,9 @@
       $('#b-gala').disabled = true;
       const juegos = p.pos === 'ARQ' ? ['atajada', 'atajada', 'atajada'] : ['penal', 'tiroLibre', 'manoAMano'];
       let suma = 0;
+      const clubGala = DATA.club(p.clubId);
       for (let i = 0; i < juegos.length; i++) {
-        const res = await MG.play(juegos[i], { dif: 0.75, gold: true, ctx: 'Momento de gala ' + (i + 1) + ' de 3' });
+        const res = await MG.play(juegos[i], { dif: 0.75, gold: true, ctx: 'Momento de gala ' + (i + 1) + ' de 3', equipo: { c1: clubGala.c1, c2: clubGala.c2 } });
         suma += res.score;
       }
       const media = suma / juegos.length;
@@ -1169,7 +1212,7 @@
   }
 
   let catTienda = 'rendimiento';
-  function tabTienda() {
+  function tabTienda(sinAnim) {
     const p = Engine.G.p;
     const items = Engine.tiendaDisponible();
     const hayDoradas = items.some(i => i.cat === 'dorada');
@@ -1182,9 +1225,10 @@
       '</div>' +
       '<div id="items">' +
       renderItemsTienda(items.filter(i => i.cat === catTienda), p) +
-      '</div>'
+      '</div>',
+      { anim: !sinAnim }
     );
-    document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { catTienda = b.dataset.cat; tabTienda(); });
+    document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { catTienda = b.dataset.cat; tabTienda(true); });
     bindTienda();
   }
 
@@ -1215,7 +1259,7 @@
       U.vibrate(20);
       hud();
       mostrarCartas(r.cartas);
-      tabTienda();
+      tabTienda(true);
     });
   }
 

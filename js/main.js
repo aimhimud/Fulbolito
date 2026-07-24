@@ -12,14 +12,6 @@
     });
   });
 
-  // evitar zoom con doble tap en iOS
-  let ultimoTap = 0;
-  document.addEventListener('touchend', e => {
-    const ahora = Date.now();
-    if (ahora - ultimoTap < 320) e.preventDefault();
-    ultimoTap = ahora;
-  }, { passive: false });
-
   // arranque: retomar partida guardada o pantalla de título
   const guardada = Engine.cargar();
   if (guardada) {

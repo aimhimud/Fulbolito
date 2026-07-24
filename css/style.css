@@ -110,16 +110,23 @@ body {
 #screen {
   flex: 1;
   padding: 12px 14px calc(86px + env(safe-area-inset-bottom));
-  animation: entrar 0.28s ease-out;
 }
 #screen.sin-tabs { padding-bottom: 28px; }
 
-@keyframes entrar {
-  from { opacity: 0; transform: translateY(10px); }
+/* entrada escalonada: cada bloque de la pantalla entra con su propio delay */
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
   to { opacity: 1; transform: none; }
 }
+#screen.anima > * { animation: cardIn 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+#screen.anima > *:nth-child(2) { animation-delay: 0.05s; }
+#screen.anima > *:nth-child(3) { animation-delay: 0.1s; }
+#screen.anima > *:nth-child(4) { animation-delay: 0.15s; }
+#screen.anima > *:nth-child(5) { animation-delay: 0.2s; }
+#screen.anima > *:nth-child(6) { animation-delay: 0.25s; }
+#screen.anima > *:nth-child(n+7) { animation-delay: 0.3s; }
+
 @media (prefers-reduced-motion: reduce) {
-  #screen { animation: none; }
   * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 
@@ -156,8 +163,11 @@ body {
   gap: 3px;
   cursor: pointer;
 }
-#tabs button .t-ico { font-size: 15px; line-height: 1; }
+#tabs button .t-ico { width: 20px; height: 20px; }
 #tabs button.activo { color: var(--acento); }
+#tabs button.activo .t-ico { filter: drop-shadow(0 0 7px rgba(59, 228, 119, 0.7)); }
+#tabs button:active { transform: scale(0.92); }
+#tabs button { transition: transform 0.1s ease, color 0.15s; }
 
 /* ---------------- TIPOGRAFÍA ---------------- */
 
@@ -199,8 +209,44 @@ h3.display { font-size: 20px; }
   box-shadow: var(--sombra);
   padding: 14px 14px 12px;
   margin-bottom: 14px;
+  position: relative;
+  overflow: hidden;
 }
-.hero-top { display: flex; gap: 12px; align-items: flex-start; }
+/* franja diagonal con los colores del club: la firma de la casa */
+.hero-franja {
+  position: absolute;
+  top: -18px;
+  right: 26px;
+  width: 14px;
+  height: 118px;
+  transform: skewX(-18deg);
+  background: linear-gradient(180deg, var(--club-c1, #333) 75%, transparent);
+  opacity: 0.8;
+}
+.hero-franja::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -11px;
+  width: 6px;
+  height: 100%;
+  background: linear-gradient(180deg, var(--club-c2, #555) 75%, transparent);
+  opacity: 0.85;
+}
+.hero-top { display: flex; gap: 12px; align-items: flex-start; position: relative; }
+
+/* anillo de forma alrededor de la media */
+.media-ring {
+  --forma: 60;
+  border-radius: 16px;
+  padding: 8px 10px;
+  background:
+    linear-gradient(var(--panel-2), var(--panel-2)) padding-box,
+    conic-gradient(var(--acento) calc(var(--forma) * 1%), rgba(255, 255, 255, 0.09) 0) border-box;
+  border: 2.5px solid transparent;
+  flex-shrink: 0;
+  text-align: center;
+}
 .hero-media {
   font-family: var(--f-display);
   font-size: 46px;
@@ -367,6 +413,15 @@ h3.display { font-size: 20px; }
 }
 .opcion:active { transform: scale(0.98); }
 .opcion + .opcion { margin-top: 10px; }
+.opcion.elegida {
+  border-color: var(--acento);
+  background: linear-gradient(180deg, rgba(59, 228, 119, 0.14), var(--panel));
+  transform: scale(1.015);
+  box-shadow: 0 0 24px rgba(59, 228, 119, 0.18);
+  transition: all 0.18s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+.opcion.op-oro.elegida { border-color: var(--oro-1); box-shadow: 0 0 28px rgba(246, 220, 125, 0.25); }
+.opcion.descartada { opacity: 0.35; transform: scale(0.97); transition: all 0.2s; }
 .opcion .op-titulo {
   font-family: var(--f-display);
   font-style: italic;
@@ -520,25 +575,76 @@ h3.display { font-size: 20px; }
 }
 .diario .diario-mision { margin-top: 12px; font-size: 12px; font-weight: 800; color: var(--acento); }
 
-/* ---------------- EL DADO ---------------- */
+/* ---------------- EL DADO 3D ---------------- */
 
-.dado-zona { text-align: center; padding: 30px 0 10px; }
-.dado {
-  width: 92px; height: 92px;
-  margin: 0 auto 18px;
-  background: linear-gradient(145deg, #fdfdf8, #cfd2cc);
-  border-radius: 22px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), inset 0 2px 4px rgba(255, 255, 255, 0.8);
-  display: grid;
-  place-items: center;
+.dado-zona { text-align: center; padding: 26px 0 14px; }
+.dado-escena {
+  width: 96px;
+  height: 130px;
+  margin: 0 auto 10px;
+  perspective: 620px;
   position: relative;
 }
-.dado .punto { width: 13px; height: 13px; border-radius: 50%; background: #17181c; position: absolute; }
-.dado.girando { animation: girar 0.55s cubic-bezier(0.3, 1.4, 0.4, 1) infinite; }
-@keyframes girar {
-  0% { transform: rotate(-9deg) translateY(0); }
-  50% { transform: rotate(10deg) translateY(-14px); }
-  100% { transform: rotate(-9deg) translateY(0); }
+.dado3d {
+  position: absolute;
+  top: 8px; left: 0;
+  width: 96px; height: 96px;
+  transform-style: preserve-3d;
+  transform: rotateX(-22deg) rotateY(32deg);
+}
+.dado3d .cara {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #ffffff, #c9ccc6);
+  box-shadow: inset 0 2px 5px rgba(255, 255, 255, 0.9), inset 0 -3px 6px rgba(0, 0, 0, 0.18);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  place-items: center;
+  padding: 14px;
+  backface-visibility: hidden;
+}
+.dado3d .cara i { width: 13px; height: 13px; border-radius: 50%; background: transparent; }
+.dado3d .cara i.on { background: radial-gradient(circle at 35% 30%, #33363d, #101216); box-shadow: inset 0 1.5px 2px rgba(0,0,0,0.6); }
+.dado3d .f1 { transform: translateZ(48px); }
+.dado3d .f2 { transform: rotateY(180deg) translateZ(48px); }
+.dado3d .f3 { transform: rotateY(90deg) translateZ(48px); }
+.dado3d .f4 { transform: rotateY(-90deg) translateZ(48px); }
+.dado3d .f5 { transform: rotateX(90deg) translateZ(48px); }
+.dado3d .f6 { transform: rotateX(-90deg) translateZ(48px); }
+
+.dado3d.rodando { animation: dadoRueda 1.25s cubic-bezier(0.32, 0.1, 0.24, 1) forwards; }
+@keyframes dadoRueda {
+  0%   { transform: translateY(0) rotateX(-22deg) rotateY(32deg); }
+  18%  { transform: translateY(-58px) rotateX(200deg) rotateY(160deg) rotateZ(40deg); }
+  38%  { transform: translateY(6px) rotateX(420deg) rotateY(330deg) rotateZ(90deg); }
+  55%  { transform: translateY(-30px) rotateX(600deg) rotateY(500deg) rotateZ(140deg); }
+  72%  { transform: translateY(4px) rotateX(710deg) rotateY(660deg) rotateZ(170deg); }
+  86%  { transform: translateY(-10px) rotateX(716deg) rotateY(700deg) rotateZ(178deg); }
+  100% { transform: translateY(0) rotateX(698deg) rotateY(752deg) rotateZ(180deg); }
+}
+.dado3d.clavado { animation: dadoClava 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) forwards; }
+@keyframes dadoClava {
+  from { transform: translateY(-6px) rotateX(698deg) rotateY(752deg) rotateZ(180deg); }
+  to { transform: translateY(0) rotateX(-22deg) rotateY(32deg) scale(1.06); }
+}
+.dado-sombra {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 78px; height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.55), transparent 70%);
+}
+.dado-sombra.rodando { animation: sombraRueda 1.25s ease-in-out forwards; }
+@keyframes sombraRueda {
+  0% { transform: translateX(-50%) scale(1); opacity: 1; }
+  18% { transform: translateX(-50%) scale(0.5); opacity: 0.4; }
+  38% { transform: translateX(-50%) scale(1.05); opacity: 1; }
+  55% { transform: translateX(-50%) scale(0.65); opacity: 0.55; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
 }
 
 /* ---------------- MINIJUEGO OVERLAY ---------------- */
@@ -611,6 +717,20 @@ h3.display { font-size: 20px; }
 @keyframes golpe {
   from { opacity: 0; transform: scale(1.7); }
   to { opacity: 1; transform: scale(1); }
+}
+
+/* flash de pantalla al resolver */
+.mg-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.mg-flash.verde { background: radial-gradient(circle at 50% 35%, rgba(59, 228, 119, 0.35), transparent 65%); }
+.mg-flash.roja { background: radial-gradient(circle at 50% 35%, rgba(255, 95, 87, 0.3), transparent 65%); }
+.mg-flash.anima { animation: flashAnim 0.6s ease-out; }
+@keyframes flashAnim { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+
+/* el nombre del minijuego entra con impacto */
+.mg-name-in { animation: nombreIn 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+@keyframes nombreIn {
+  from { opacity: 0; transform: translateX(-24px) skewX(-10deg); letter-spacing: 0.25em; }
+  to { opacity: 1; transform: none; }
 }
 
 /* ---------------- CARTAS COLECCIONABLES ---------------- */
