@@ -541,5 +541,142 @@
     { id: 'c-asistidor', n: 'El Socio', rareza: 'comun', icon: '🤝', d: 'Cincuenta asistencias. El gol ajeno también se festeja.', cond: (p) => p.stats.asist >= 50, perk: { d: '+1 pase', fx: { attr: { pas: 1 } } } }
   ];
 
-  window.CONTENT = { EVENTOS, DORADAS, ENTREVISTAS, TIENDA, CARTAS };
+  // ---------------- MEJORAS DEL DADO ----------------
+  // La pretemporada tira el dado: aparecen 3 y elegís UNA.
+  // tag = marca de agua tipográfica. Doradas: raras y más fuertes.
+  const MEJORAS = [
+    // — Definición / ataque —
+    { id: 'm-voleas', t: 'VOLEAS HASTA QUE OSCUREZCA', d: 'Centro y volea, centro y volea. La pelota no toca el piso.', tag: 'GOL', fx: { attr: { tir: 3 } }, cond: p => p.pos !== 'ARQ' },
+    { id: 'm-panaderos', t: 'DEFINIR CON LOS DOS PIES', d: 'Mil remates con la pierna mala hasta que deja de ser mala.', tag: 'GOL', fx: { attr: { tir: 2, reg: 1 } }, cond: p => p.pos !== 'ARQ' },
+    { id: 'm-area', t: 'OLFATO DE ÁREA', d: 'Aprendiste a llegar medio segundo antes que el defensor. Medio segundo alcanza.', tag: 'GOL', fx: { attr: { tir: 2, rit: 1 } }, cond: p => p.pos !== 'ARQ' },
+    // — Velocidad —
+    { id: 'm-arena', t: 'PIQUES EN LA ARENA', d: 'El profe te llevó a la playa. Odiaste cada metro. Ahora volás.', tag: 'VEL', fx: { attr: { rit: 3 } } },
+    { id: 'm-cuestas', t: 'CUESTAS AL AMANECER', d: 'La lomada del barrio, ida y vuelta, antes de que salga el sol.', tag: 'VEL', fx: { attr: { rit: 2, fis: 1 } } },
+    // — Potencia —
+    { id: 'm-toro', t: 'CHOQUES QUE AHORA GANÁS VOS', d: 'Trabajo de carga con el profe encima: no te bajan ni con grúa.', tag: 'POT', fx: { attr: { fis: 3 } } },
+    { id: 'm-pesas', t: 'ROMPERTE A PESAS', d: 'Un invierno entero de hierro. Saliste más tanque y un toque menos liviano.', tag: 'POT', fx: { attr: { fis: 4, rit: -1 } } },
+    { id: 'm-bolsa', t: 'LA BOLSA DE ARENA', d: 'Entrenar con lastre para jugar flotando.', tag: 'POT', fx: { attr: { fis: 2, def: 1 } } },
+    // — Visión —
+    { id: 'm-pared', t: 'LA PARED ES TU MAESTRA', d: 'Mil paredes contra el paredón del club. La pared nunca te devuelve mal.', tag: 'VIS', fx: { attr: { pas: 3 } } },
+    { id: 'm-video', t: 'VIDEO HASTA LAS DOS DE LA MAÑANA', d: 'Te sabés de memoria hasta el pique del 4 rival.', tag: 'VIS', fx: { attr: { pas: 2, def: 1 } } },
+    { id: 'm-memoria', t: 'JUGAR DE MEMORIA', d: 'Levantás la cabeza antes de recibir. El pase ya estaba decidido.', tag: 'VIS', fx: { attr: { pas: 3, reg: -1 } } },
+    // — Gambeta —
+    { id: 'm-cemento', t: 'CANCHITA DE CEMENTO', d: 'Si la gambeta sobrevive en el cemento, la cancha es un regalo.', tag: 'GAM', fx: { attr: { reg: 3 } }, cond: p => p.pos !== 'ARQ' },
+    { id: 'm-rulo', t: 'EL RULO DEL POTRERO', d: 'Caño, bicicleta y salida limpia. El potrero no se olvida.', tag: 'GAM', fx: { attr: { reg: 2, tir: 1 } }, cond: p => p.pos !== 'ARQ' },
+    // — Defensa —
+    { id: 'm-marca', t: 'MARCARLO AL MEJOR DEL EQUIPO', d: 'Todo enero pegado al crack de la práctica. Sufriste. Aprendiste.', tag: 'MUR', fx: { attr: { def: 3 } }, cond: p => p.pos !== 'ARQ' },
+    { id: 'm-anticipo', t: 'EL ARTE DEL ANTICIPO', d: 'Llegar antes es no tener que barrer después.', tag: 'MUR', fx: { attr: { def: 2, pas: 1 } }, cond: p => p.pos !== 'ARQ' },
+    // — ARQ —
+    { id: 'm-lluvia', t: 'MIL CENTROS BAJO LA LLUVIA', d: 'Salir a cortar con la pelota mojada. Después de esto, todo es fácil.', tag: 'ATA', fx: { attr: { def: 3 } }, cond: p => p.pos === 'ARQ' },
+    { id: 'm-barro', t: 'VUELOS AL BARRO', d: 'Palo a palo hasta quedar pintado de marrón.', tag: 'ATA', fx: { attr: { def: 2, fis: 1 } }, cond: p => p.pos === 'ARQ' },
+    { id: 'm-saque', t: 'SAQUE DE ENGANCHE', d: 'Tu saque ya no despeja: asiste.', tag: 'ATA', fx: { attr: { pas: 2, tir: 1 } }, cond: p => p.pos === 'ARQ' },
+    { id: 'm-achique', t: 'ACHIQUE DE KAMIKAZE', d: 'Salís a los pies sin pensarlo dos veces. El área chica es tuya.', tag: 'ATA', fx: { attr: { def: 2, rit: 1 } }, cond: p => p.pos === 'ARQ' },
+    // — Mentales / mixtas —
+    { id: 'm-doble', t: 'DOBLE TURNO EN SILENCIO', d: 'Sin redes, sin fotos. Solo vos y el predio vacío.', tag: 'PRO', fx: { attr: { fis: 1, tir: 1 }, forma: 4 } },
+    { id: 'm-capitancito', t: 'VOZ DE VESTUARIO', d: 'Empezaste a hablar en la charla técnica. Y te escuchan.', tag: 'CAP', fx: { attr: { pas: 1 }, rel: { vestuario: 8 }, quimica: 3 } },
+    { id: 'm-frio', t: 'CABEZA FRÍA', d: 'Trabajo con el psicólogo: la presión ya no te aprieta el pecho.', tag: 'PRO', fx: { moral: 8, forma: 3 } },
+    // — DORADAS —
+    { id: 'm-cinta', t: 'LA CINTA ES TUYA', d: 'El vestuario responde a vos. Desde hoy, hablás último y todos callan.', tag: 'CAP', dorada: true, fx: { attr: { pas: 2 }, rel: { vestuario: 12, dt: 6 }, moral: 6 } },
+    { id: 'm-tocado', t: 'TOCADO POR EL BARRIO', d: 'Volviste al potrero una tarde y volviste distinto. Nadie sabe qué pasó ahí.', tag: 'GAM', dorada: true, fx: { attr: { reg: 3, tir: 2 } }, cond: p => p.pos !== 'ARQ' },
+    { id: 'm-motor', t: 'MOTOR DE OTRA CATEGORÍA', d: 'Un invierno de trabajo invisible. Salís del arco... y llegás igual.', tag: 'VEL', dorada: true, fx: { attr: { rit: 3, fis: 2 } } },
+    { id: 'm-ojos', t: 'OJOS EN LA NUCA', d: 'Ves la jugada dos pases antes de que exista.', tag: 'VIS', dorada: true, fx: { attr: { pas: 3, def: 2 } } },
+    { id: 'm-manos', t: 'MANOS DE PIEDRA SAGRADA', d: 'Después de este verano, lo que tocás no entra.', tag: 'ATA', dorada: true, fx: { attr: { def: 4, fis: 1 } }, cond: p => p.pos === 'ARQ' }
+  ];
+
+  // ---------------- ELECCIONES (drafts con efecto visible) ----------------
+  // Aparecen durante la temporada: siempre mostrás qué suma cada opción.
+  const ELECCIONES = [
+    {
+      id: 'e-tarde-libre', icon: '🕐', t: 'TARDE LIBRE',
+      d: 'El DT cortó la práctica temprano. Tenés cuatro horas que son tuyas.',
+      ops: [
+        { t: 'Meterte al gimnasio vacío', fx: { attr: { fis: 2 } }, res: 'Cuatro horas de fierros con el predio en silencio. Esto también es talento.' },
+        { t: 'Siesta y serie', fx: { moral: 8, forma: 2 }, res: 'A veces el mejor entrenamiento es un sillón. Volviste nuevo.' },
+        { t: 'Caer por el barrio', fx: { rel: { hinchada: 7, familia: 4 } }, res: 'Mate en la vereda y fotos con los pibes. El barrio no se olvida de estas cosas.' }
+      ]
+    },
+    {
+      id: 'e-post-practica', icon: '⚽', t: 'TERMINÓ LA PRÁCTICA',
+      d: 'El plantel se va yendo. Vos todavía tenés nafta.',
+      ops: [
+        { t: 'Quedarte a patear al arco', fx: { attr: { tir: 2 } }, res: 'Cincuenta remates más. El arquero suplente te odia, tu definición no.' },
+        { t: 'Charla táctica con el DT', fx: { attr: { pas: 1 }, rel: { dt: 7 } }, res: 'Media hora de pizarrón. Ahora entendés el equipo como él.' },
+        { t: 'Tercer tiempo con los pibes', fx: { rel: { vestuario: 7 }, quimica: 4 }, res: 'Birra sin alcohol y risas. Los equipos también se arman ahí.' }
+      ]
+    },
+    {
+      id: 'e-premio-cobrado', icon: '💵', t: 'COBRASTE EL PREMIO',
+      d: 'Entró un premio por objetivos. No es fortuna, pero quema en el bolsillo.',
+      ops: [
+        { t: 'Asado para todo el plantel', fx: { dinero: -3000, rel: { vestuario: 8 }, quimica: 4 }, res: 'Vacío, chori y sobremesa larga. La química se cocina a las brasas.' },
+        { t: 'Mandárselo a tu vieja', fx: { dinero: -5000, rel: { familia: 10 }, moral: 6 }, res: 'No dijo nada por teléfono, pero vos sabés que lloró.' },
+        { t: 'Botines nuevos de gama alta', fx: { dinero: -8000, attr: { tir: 1 }, forma: 2 }, res: 'Livianos como papel. El primer remate ya se sintió distinto.' }
+      ]
+    },
+    {
+      id: 'e-dia-lluvia', icon: '🌧️', t: 'DILUVIA Y NO SE ENTRENA',
+      d: 'Cayó el cielo entero. El DT liberó al plantel.',
+      ops: [
+        { t: 'Entrenar igual, bajo el agua', fx: { attr: { fis: 2 }, moral: -2 }, res: 'Empapado y muerto de frío, pero con una sesión que nadie más hizo.' },
+        { t: 'Kinesiología y recuperación', fx: { forma: 6 }, res: 'Camilla, masajes y descarga. El cuerpo te lo agradece el domingo.' },
+        { t: 'Día de familia', fx: { rel: { familia: 8 }, moral: 5 }, res: 'Tortas fritas y lluvia en la ventana. Hay tardes que valen una pretemporada.' }
+      ]
+    },
+    {
+      id: 'e-nota-tv', icon: '📺', t: 'TE BUSCAN PARA UNA NOTA',
+      d: 'Un programa grande quiere media hora con vos. Justo en semana de partido.',
+      ops: [
+        { t: 'Dar la nota', fx: { fama: 4, rel: { prensa: 6 } }, res: 'Saliste canchero y humilde a la vez. La prensa te empieza a querer.' },
+        { t: 'Entrenar en silencio', fx: { forma: 4, rel: { dt: 5 } }, res: '"Así me gusta", dijo el DT sin levantar la vista. Mensaje recibido.' },
+        { t: 'Mandar a un compañero suplente', fx: { rel: { vestuario: 8 }, quimica: 3 }, res: 'Le regalaste vidriera al que menos juega. Eso, adentro, vale oro.' }
+      ]
+    },
+    {
+      id: 'e-invierno', icon: '❄️', t: 'RECESO DE INVIERNO',
+      d: 'Diez días libres en julio. Todos arman planes.',
+      ops: [
+        { t: 'Playa y descanso total', fx: { moral: 10, forma: -2 }, res: 'Volviste bronceado y feliz. La primera práctica costó el doble.' },
+        { t: 'Plan personalizado con el profe', fx: { attr: { rit: 1, fis: 1 } }, res: 'Mientras todos posteaban tragos, vos posteabas cuestas. Se nota a la vuelta.' },
+        { t: 'Volver al club de baby', fx: { rel: { hinchada: 8 }, moral: 5 }, res: 'Diste una clínica gratis para los pibitos. El video es lo más lindo del año.' }
+      ]
+    },
+    {
+      id: 'e-companero-bajon', icon: '🫂', t: 'UN COMPAÑERO ESTÁ MAL',
+      d: 'Tu socio en la cancha viene arrastrando un bajón personal. Se le nota en todo.',
+      ops: [
+        { t: 'Bancarlo: cenas, charlas, tiempo', fx: { rel: { vestuario: 9 }, quimica: 5 }, res: 'Estuviste ahí sin preguntar de más. Cuando volvió a sonreír, te buscó con la mirada en cada pase.' },
+        { t: 'Avisarle al cuerpo técnico', fx: { rel: { dt: 6 }, quimica: -2 }, res: 'El club le puso ayuda profesional. Él nunca supo que fuiste vos... por suerte.' },
+        { t: 'Enfocarte en lo tuyo', fx: { forma: 3, moral: -2 }, res: 'Cada uno pelea sus batallas, te dijiste. Aunque algo adentro te pinchó toda la semana.' }
+      ]
+    },
+    {
+      id: 'e-viaje-largo', icon: '🚌', t: 'CATORCE HORAS DE MICRO',
+      d: 'Viaje eterno a un partido de visitante. Hay que matar el tiempo.',
+      ops: [
+        { t: 'Video del rival con el analista', fx: { attr: { pas: 1 }, rel: { dt: 4 } }, res: 'Bajaste del micro sabiendo hasta cómo respira el lateral que te toca.' },
+        { t: 'Truco con los referentes', fx: { rel: { vestuario: 6 }, quimica: 3 }, res: 'Perdiste tres manos seguidas con el ancho de espadas. Pero ganaste mesa para siempre.' },
+        { t: 'Dormir todo el viaje', fx: { forma: 4 }, res: 'Bajaste hecho un signo de pregunta, pero descansado. El profe aprueba.' }
+      ]
+    },
+    {
+      id: 'e-sparring', icon: '🥊', t: 'TE OFRECEN DE SPARRING',
+      d: 'La selección mayor busca sparrings para una semana de entrenamientos. No jugás, pero entrenás con los monstruos.',
+      cond: p => p.edad <= 21 && !p.seleccionado,
+      ops: [
+        { t: 'Ir aunque sea a cebar mate', fx: { attr: { pas: 1, reg: 1 }, fama: 3 }, res: 'Una semana mirando de cerca a los mejores. Volviste jugando a otra velocidad.' },
+        { t: 'Quedarte a pelear el puesto', fx: { forma: 4, rel: { dt: 5 } }, res: 'El DT valoró que priorices al club. El domingo te lo devolvió con titularidad.' }
+      ]
+    },
+    {
+      id: 'e-contrato-imagen', icon: '🧢', t: 'MARCA DEL BARRIO',
+      d: 'Una marca de ropa del barrio te ofrece unos pesos por usar su gorra en las notas.',
+      cond: p => p.fama >= 15,
+      ops: [
+        { t: 'Firmar por dos mangos', fx: { dinero: 15000, rel: { hinchada: 5 } }, res: 'No es Nike, es la marca del barrio. Y el barrio lo sabe. Todos quieren esa gorra ahora.' },
+        { t: 'Esperar algo más grande', fx: { fama: 2 }, res: 'Tu representante dice que "hay que cuidar la marca personal". Suena a humo, pero bueno.' }
+      ]
+    }
+  ];
+
+  window.CONTENT = { EVENTOS, DORADAS, ENTREVISTAS, TIENDA, CARTAS, MEJORAS, ELECCIONES };
 })();

@@ -312,7 +312,7 @@
         }
         const rx = A.gx + A.gw * (st.miraLock ? st.miraLock.mx : st.mx);
         const ry = A.gy + A.gh * (st.miraLock ? st.miraLock.my : st.my);
-        ctx.strokeStyle = st.fase === 'mira' ? '#86C5E8' : '#F2EFE4';
+        ctx.strokeStyle = st.fase === 'mira' ? '#3BE477' : '#F2EFE4';
         ctx.lineWidth = 2.5;
         ctx.beginPath(); ctx.arc(rx, ry, W * 0.035, 0, Math.PI * 2); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(rx - W * 0.05, ry); ctx.lineTo(rx + W * 0.05, ry); ctx.stroke();
@@ -342,11 +342,11 @@
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     rRect(bx, by, bw, bh, 8);
     // zona ideal
-    ctx.fillStyle = 'rgba(134,197,232,0.3)';
+    ctx.fillStyle = 'rgba(59,228,119,0.3)';
     rRect(bx, by + bh * 0.12, bw, bh * 0.3, 6);
     // aguja
     const yv = by + bh * (1 - v);
-    ctx.fillStyle = v > 0.58 && v < 0.9 ? '#86C5E8' : '#E4573D';
+    ctx.fillStyle = v > 0.58 && v < 0.9 ? '#3BE477' : '#E4573D';
     rRect(bx - 4, yv - 3, bw + 8, 6, 3);
     ctx.font = '700 11px system-ui';
     ctx.fillStyle = '#F2EFE4';
@@ -423,7 +423,7 @@
       fondo();
       const A = arco(); st.A = A;
       // grilla de zonas
-      ctx.strokeStyle = 'rgba(134,197,232,0.25)';
+      ctx.strokeStyle = 'rgba(59,228,119,0.25)';
       ctx.lineWidth = 1.5;
       for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(A.gx + A.gw * i / 3, A.gy); ctx.lineTo(A.gx + A.gw * i / 3, A.gy + A.gh); ctx.stroke(); }
       ctx.beginPath(); ctx.moveTo(A.gx, A.gy + A.gh / 2); ctx.lineTo(A.gx + A.gw, A.gy + A.gh / 2); ctx.stroke();
@@ -449,7 +449,7 @@
         pelota(bx, by, W * 0.04 * (1 - k * 0.4));
         // marcar la zona tocada
         if (st.tapZona) {
-          ctx.fillStyle = 'rgba(134,197,232,0.22)';
+          ctx.fillStyle = 'rgba(59,228,119,0.22)';
           ctx.fillRect(A.gx + A.gw * st.tapZona.c / 3, A.gy + A.gh * st.tapZona.f / 2, A.gw / 3, A.gh / 2);
         }
         if (k >= 1) {
@@ -511,7 +511,7 @@
         // indicador de comba
         if (st.fase === 'comba') st.cv = Math.sin(st.t * st.vel); // -1..1
         const cv = st.comba === null ? st.cv : st.comba;
-        ctx.strokeStyle = st.fase === 'comba' ? '#86C5E8' : 'rgba(242,239,228,0.8)';
+        ctx.strokeStyle = st.fase === 'comba' ? '#3BE477' : 'rgba(242,239,228,0.8)';
         ctx.lineWidth = 3;
         ctx.setLineDash([6, 7]);
         ctx.beginPath();
@@ -587,7 +587,7 @@
 
       // guías izquierda/derecha
       ctx.globalAlpha = 0.25;
-      ctx.fillStyle = '#86C5E8';
+      ctx.fillStyle = '#3BE477';
       ctx.font = '800 13px system-ui'; ctx.textAlign = 'center';
       ctx.fillText('◀ PALO IZQUIERDO', W * 0.25, H * 0.55);
       ctx.fillText('PALO DERECHO ▶', W * 0.75, H * 0.55);
@@ -654,7 +654,7 @@
       arquero(A.gx + A.gw * 0.6, A.gy + A.gh, A.gh * 0.7, Math.sin(st.t * 3) * 0.3);
       // zona de salto
       const zx = W * 0.42, zy = H * 0.62, zr = W * 0.085;
-      ctx.strokeStyle = 'rgba(134,197,232,0.85)';
+      ctx.strokeStyle = 'rgba(59,228,119,0.85)';
       ctx.lineWidth = 3;
       ctx.setLineDash([7, 6]);
       ctx.beginPath(); ctx.arc(zx, zy, zr, 0, Math.PI * 2); ctx.stroke();
@@ -731,7 +731,7 @@
         st.mx = 0.5 + 0.45 * Math.sin(st.t * st.vel);
         st.my = 0.5 + 0.4 * Math.sin(st.t * st.vel * 1.37 + 0.8);
         const rx = A.gx + A.gw * st.mx, ry = A.gy + A.gh * st.my;
-        ctx.strokeStyle = '#86C5E8'; ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#3BE477'; ctx.lineWidth = 2.5;
         ctx.beginPath(); ctx.arc(rx, ry, W * 0.035, 0, Math.PI * 2); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(rx - W * 0.05, ry); ctx.lineTo(rx + W * 0.05, ry); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(rx, ry - W * 0.05); ctx.lineTo(rx, ry + W * 0.05); ctx.stroke();

@@ -56,9 +56,9 @@
     money(n) {
       const neg = n < 0; n = Math.abs(n);
       let s;
-      if (n >= 1e6) s = '$' + (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.0', '') + ' M';
-      else if (n >= 1e3) s = '$' + Math.round(n / 1e3) + ' K';
-      else s = '$' + Math.round(n);
+      if (n >= 1e6) s = 'US$ ' + (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.0', '') + 'M';
+      else if (n >= 1e3) s = 'US$ ' + Math.round(n / 1e3) + 'K';
+      else s = 'US$ ' + Math.round(n);
       return (neg ? '−' : '') + s;
     },
     num(n) { return (n | 0).toLocaleString('es-AR'); },

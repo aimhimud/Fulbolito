@@ -1,6 +1,7 @@
 /* ============================================================
-   FULBOLITO — ui.js
-   Pantallas, componentes y flujo de juego.
+   FULBOLITO — ui.js · v2
+   Pantallas y componentes. El hero card del jugador vive
+   arriba de casi todo, como en los juegos de carrera AAA.
    ============================================================ */
 (function () {
   'use strict';
@@ -10,7 +11,13 @@
   let tabActual = 'carrera';
   let entrevistaTimer = null;
 
-  // ================= COMPONENTES =================
+  // ================= HELPERS =================
+
+  function hexA(hex, a) {
+    const h = hex.replace('#', '');
+    const r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+  }
 
   function camisetaSVG(c1, c2, size) {
     size = size || 34;
@@ -31,12 +38,13 @@
     if (look.pelo === 'largo') pelo = '<path d="M12 22 A 12 12 0 0 1 36 22 L 36 34 L 31 30 L 31 21 A 8 8 0 0 0 17 21 L 17 30 L 12 34 Z" fill="' + pc + '"/>';
     if (look.pelo === 'colita') pelo = '<path d="M13 24 A 11 11 0 0 1 35 24 L 33 20 Q 24 14 15 20 Z" fill="' + pc + '"/><circle cx="24" cy="12" r="4" fill="' + pc + '"/>';
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 48 48">' +
-      '<circle cx="24" cy="26" r="11" fill="' + piel + '"/>' +
-      pelo +
-      '<circle cx="20" cy="26" r="1.3" fill="#1c1c22"/><circle cx="28" cy="26" r="1.3" fill="#1c1c22"/>' +
-      '<path d="M21 31 Q 24 33 27 31" stroke="#1c1c22" stroke-width="1.2" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="24" cy="26" r="11" fill="' + piel + '"/>' + pelo +
+      '<circle cx="20" cy="26" r="1.3" fill="#101014"/><circle cx="28" cy="26" r="1.3" fill="#101014"/>' +
+      '<path d="M21 31 Q 24 33 27 31" stroke="#101014" stroke-width="1.2" fill="none" stroke-linecap="round"/>' +
       '</svg>';
   }
+
+  function nombreRareza(r) { return { comun: 'común', rara: 'rara', dorada: 'DORADA' }[r] || r; }
 
   function barra(nombre, val, max, cls) {
     const pct = U.clamp(val / (max || 100) * 100, 0, 100);
@@ -54,6 +62,25 @@
     }).join('') + '</div>';
   }
 
+  // chips de efecto visibles (para elecciones y mejoras)
+  function fxChips(fx) {
+    if (!fx) return '';
+    const chips = [];
+    const add = (v, label, money) => {
+      if (!v) return;
+      const txt = money ? U.money(v) : U.signo(v);
+      chips.push('<span class="fx-chip' + (v < 0 ? ' malo' : '') + '">' + txt + ' ' + label + '</span>');
+    };
+    if (fx.attr) Object.keys(fx.attr).forEach(k => add(fx.attr[k], Engine.nombreAttr(k)));
+    add(fx.forma, 'Forma'); add(fx.moral, 'Moral'); add(fx.fama, 'Fama'); add(fx.quimica, 'Química');
+    if (fx.dinero) add(fx.dinero, '', true);
+    if (fx.rel) {
+      const nombres = { dt: 'DT', vestuario: 'Vestuario', hinchada: 'Hinchada', prensa: 'Prensa', familia: 'Familia' };
+      Object.keys(fx.rel).forEach(k => add(fx.rel[k], nombres[k] || k));
+    }
+    return chips.length ? '<span class="op-fx">' + chips.join('') + '</span>' : '';
+  }
+
   function toast(txt, oro) {
     const t = document.createElement('div');
     t.className = 'toast' + (oro ? ' oro' : '');
@@ -61,8 +88,6 @@
     $('#toasts').appendChild(t);
     setTimeout(() => { t.classList.add('chau'); setTimeout(() => t.remove(), 450); }, 3400);
   }
-
-  function nombreRareza(r) { return { comun: 'común', rara: 'rara', dorada: 'DORADA' }[r] || r; }
 
   const colaCartas = [];
   function mostrarCartas(cartas) {
@@ -91,7 +116,7 @@
     cv.style.display = 'block';
     const ctx = cv.getContext('2d');
     cv.width = innerWidth; cv.height = innerHeight;
-    const colores = oro ? ['#F5D96B', '#A8761B', '#fff3c4', '#F2EFE4'] : ['#86C5E8', '#F2EFE4', '#69D08C', '#4E9BC4'];
+    const colores = oro ? ['#F6DC7D', '#B8860B', '#fff3c4', '#F4F5F2'] : ['#3BE477', '#F4F5F2', '#FFD34D', '#1fa855'];
     const parts = [];
     for (let i = 0; i < 120; i++) parts.push({
       x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * 0.5,
@@ -115,6 +140,66 @@
     })(performance.now());
   }
 
+  // ================= HERO CARD =================
+
+  function formaLabel(f) {
+    if (f >= 65) return '<span style="color:var(--acento)">🔥 EN ALZA</span>';
+    if (f >= 45) return '<span class="dim">➡️ ESTABLE</span>';
+    return '<span style="color:var(--rojo)">🔻 EN BAJA</span>';
+  }
+
+  function heroHTML(modo) {
+    const G = Engine.G;
+    const p = G.p;
+    const club = DATA.club(p.clubId);
+    const esArq = p.pos === 'ARQ';
+    const d = Engine.duelo();
+    const f = Engine.fase();
+    const subidas = (G.temporada && G.temporada.subidas) || {};
+    const liga = DATA.liga(p.ligaId);
+
+    const top =
+      '<div class="hero-top">' +
+      '<div><div class="hero-media">' + Engine.overall(p) + '</div><div class="hero-media-label">MEDIA</div></div>' +
+      '<div class="hero-id">' +
+      '<div class="hero-nombre">' + U.esc(p.apodo) + ' <span class="hero-dorsal">· LA ' + p.dorsal + '</span></div>' +
+      '<div class="hero-sub">' + club.n + ' · ' + G.anio + ' · ' + p.edad + ' AÑOS</div>' +
+      '<div class="hero-forma">FORMA: ' + formaLabel(p.forma) + '</div>' +
+      '</div>' +
+      '<div class="hero-camiseta">' + camisetaSVG(club.c1, club.c2, 42) + '</div>' +
+      '</div>';
+
+    let cuerpo = '';
+    if (modo === 'full') {
+      cuerpo =
+        '<div class="chips chips-4">' +
+        (esArq
+          ? '<div class="chip destacado"><div class="ch-v">' + p.stats.vallas + '</div><div class="ch-l">Vallas</div></div>' +
+            '<div class="chip"><div class="ch-v">' + p.stats.atajadas + '</div><div class="ch-l">Atajadas</div></div>'
+          : '<div class="chip destacado"><div class="ch-v">' + p.stats.goles + '</div><div class="ch-l">Goles</div></div>' +
+            '<div class="chip"><div class="ch-v">' + p.stats.asist + '</div><div class="ch-l">Asistencias</div></div>') +
+        '<div class="chip"><div class="ch-v">' + p.stats.pj + '</div><div class="ch-l">Partidos</div></div>' +
+        '<div class="chip"><div class="ch-v">' + p.palmares.length + '</div><div class="ch-l">Títulos</div></div>' +
+        '</div>' +
+        '<div class="chips chips-6">' +
+        ['rit', 'tir', 'pas', 'reg', 'def', 'fis'].map(k => {
+          const ab = { rit: 'VEL', tir: esArq ? 'SAQ' : 'DEF', pas: 'VIS', reg: 'GAM', def: esArq ? 'REF' : 'DFS', fis: 'POT' }[k];
+          return '<div class="chip"><div class="ch-v amarillo">' + p.attr[k] + (subidas[k] ? '<span class="sube">▲</span>' : '') + '</div><div class="ch-l">' + ab + '</div></div>';
+        }).join('') +
+        '</div>' +
+        '<div class="chips chips-3">' +
+        '<div class="chip"><div class="ch-v">' + Math.round(p.fama) + '</div><div class="ch-l">Fama</div></div>' +
+        '<div class="chip chip-plata"><div class="ch-v amarillo" style="font-size:15px;padding-top:2px">' + U.money(p.ganado || 0) + '</div><div class="ch-l">Ganado</div></div>' +
+        '<div class="chip"><div class="ch-v ' + (d.gano ? 'verde' : 'rojo') + '">' + d.mio + '-' + d.suyo + '</div><div class="ch-l">⚔ vs ' + U.esc(d.apellido) + '</div></div>' +
+        '</div>' +
+        '<div class="fase">' +
+        '<div class="fila-sep"><span class="fase-n">' + f.icon + ' ' + f.n + '</span><span class="fase-prog">' + liga.n + ' · T' + p.temporadaN + '</span></div>' +
+        '<div class="fase-d">' + f.d + '</div></div>';
+    }
+
+    return '<div class="hero" style="--club-tinte:' + hexA(club.c1 === '#FFFFFF' ? club.c2 : club.c1, 0.2) + '">' + top + cuerpo + '</div>';
+  }
+
   function hud() {
     const G = Engine.G;
     if (!G || G.fin) { $('#hud').classList.add('oculto'); $('#tabs').classList.add('oculto'); return; }
@@ -136,7 +221,6 @@
     sc.style.animation = 'none';
     void sc.offsetHeight;
     sc.style.animation = '';
-    sc.scrollIntoView({ block: 'start' });
     window.scrollTo(0, 0);
   }
 
@@ -154,17 +238,16 @@
     const jugoHoy = U.load('diaJugado', null) === U.todayKey();
     poner(
       '<div class="hero-titulo">' +
-      '<span class="escudito">⚽</span>' +
+      '<div class="sobre-marca">Modo carrera · Fútbol</div>' +
       '<div class="marca">FULBOLITO</div>' +
-      '<div class="sub">El Ídolo · del potrero a la gloria</div>' +
+      '<p class="sub">De los 16 en el Ascenso a ídolo de tu club y campeón con la Selección. Si la rompés, <b>das el salto a Europa</b> — Champions, Balón de Oro y la vuelta a casa.</p>' +
       '</div>' +
       '<div class="apilado">' +
-      (hay && !hay.fin ? '<button class="btn" id="b-continuar">CONTINUAR CARRERA<span style="display:block;font-size:11px;font-weight:600;opacity:0.75">' + U.esc(hay.p.apodo || hay.p.nombre) + ' · ' + hay.anio + ' · ' + DATA.club(hay.p.clubId).n + '</span></button>' : '') +
-      '<button class="btn ' + (hay && !hay.fin ? 'btn-ghost' : '') + '" id="b-nueva">NUEVA CARRERA</button>' +
-      '<button class="btn btn-ghost" id="b-dia">CARRERA DEL DÍA' + (jugoHoy ? ' <span class="mini dim">(ya jugaste hoy)</span>' : '') + '<span style="display:block;font-size:11px;font-weight:600;opacity:0.6">La misma suerte para todos. Gana el que decide mejor.</span></button>' +
-      '<button class="btn btn-ghost" id="b-ranking">MIS LEYENDAS</button>' +
-      '</div>' +
-      '<p class="mini dim centrado" style="margin-top:26px">Decisiones, clásicos, doradas y minijuegos.<br>Hecho para jugar con una mano. 📱</p>',
+      (hay && !hay.fin ? '<button class="btn" id="b-continuar">▶ CONTINUAR CARRERA<span class="btn-sub">' + U.esc(hay.p.apodo || hay.p.nombre) + ' · ' + hay.anio + ' · ' + DATA.club(hay.p.clubId).n + '</span></button>' : '') +
+      '<button class="btn ' + (hay && !hay.fin ? 'btn-ghost' : '') + '" id="b-nueva">▶ EMPEZAR MI CARRERA<span class="btn-sub">Tu carrera, con suerte propia.</span></button>' +
+      '<button class="btn btn-ghost" id="b-dia">☀️ CARRERA DEL DÍA' + (jugoHoy ? ' · ya jugaste hoy' : '') + '<span class="btn-sub">La misma suerte para todos. Gana el que decide mejor.</span></button>' +
+      '<button class="btn btn-ghost" id="b-ranking">🏆 MIS LEYENDAS</button>' +
+      '</div>',
       true
     );
     if (hay && !hay.fin) $('#b-continuar').onclick = () => { Engine.cargar(); hud(); marcarTab('carrera'); renderBeat(); };
@@ -208,7 +291,7 @@
   function crear1() {
     poner(
       '<div class="paso-num">PASO 1 DE 4 ' + (cfg.modo === 'dia' ? '· ☀️ CARRERA DEL DÍA' : '') + '</div>' +
-      '<h2 class="display" style="margin:6px 0 16px">¿QUIÉN SOS?</h2>' +
+      '<h2 class="display" style="margin:8px 0 16px">¿QUIÉN SOS?</h2>' +
       '<label class="campo"><span>Nombre y apellido</span><input class="input" id="i-nombre" maxlength="24" placeholder="Ej: Lionel Fernández" value="' + U.esc(cfg.nombre) + '"></label>' +
       '<label class="campo"><span>Apodo de cancha</span><input class="input" id="i-apodo" maxlength="16" placeholder="Ej: el Pibe" value="' + U.esc(cfg.apodo) + '"></label>' +
       '<div class="grilla-2">' +
@@ -233,7 +316,7 @@
     function render() {
       poner(
         '<div class="paso-num">PASO 2 DE 4</div>' +
-        '<h2 class="display" style="margin:6px 0 14px">TU CARA EN EL PÓSTER</h2>' +
+        '<h2 class="display" style="margin:8px 0 14px">TU CARA EN EL PÓSTER</h2>' +
         '<div class="tarjeta centrado"><div class="avatar-marco" style="margin:0 auto">' + avatarSVG(cfg.look, 84) + '</div></div>' +
         '<div class="tarjeta">' +
         '<span class="stat-nombre">Piel</span><div class="selector colores" id="s-piel" style="margin:8px 0 14px">' +
@@ -258,14 +341,21 @@
   }
 
   function crear3() {
+    const NUM = { DEL: 9, EXT: 11, MED: 10, DEF: 2, ARQ: 1 };
     function render() {
       poner(
         '<div class="paso-num">PASO 3 DE 4</div>' +
-        '<h2 class="display" style="margin:6px 0 14px">TU JUEGO</h2>' +
-        '<div class="tarjeta">' +
-        '<span class="stat-nombre">Posición</span><div class="selector" id="s-pos" style="margin:8px 0 4px">' +
-        Object.keys(DATA.POSICIONES).map(k => '<button data-v="' + k + '" class="' + (cfg.pos === k ? 'activo' : '') + '">' + DATA.POSICIONES[k].icono + ' ' + DATA.POSICIONES[k].n + '</button>').join('') + '</div>' +
-        '<p class="mini dim" style="margin-bottom:14px">' + DATA.POSICIONES[cfg.pos].desc + '</p>' +
+        '<h2 class="display" style="margin:8px 0 14px">TU JUEGO</h2>' +
+        '<div class="pos-grilla" id="s-pos">' +
+        Object.keys(DATA.POSICIONES).map(k =>
+          '<button class="pos-carta ' + (cfg.pos === k ? 'activo' : '') + '" data-v="' + k + '">' +
+          '<div class="pc-num">' + NUM[k] + '</div>' +
+          '<div class="pc-n">' + DATA.POSICIONES[k].n + '</div>' +
+          '<div class="pc-d">' + DATA.POSICIONES[k].desc + '</div>' +
+          '</button>'
+        ).join('') +
+        '</div>' +
+        '<div class="tarjeta" style="margin-top:12px">' +
         '<span class="stat-nombre">Estilo</span><div class="selector" id="s-arq" style="margin:8px 0 4px">' +
         Object.keys(DATA.ARQUETIPOS).map(k => '<button data-v="' + k + '" class="' + (cfg.arquetipo === k ? 'activo' : '') + '">' + DATA.ARQUETIPOS[k].n + '</button>').join('') + '</div>' +
         '<p class="mini dim" style="margin-bottom:14px">' + DATA.ARQUETIPOS[cfg.arquetipo].desc + '</p>' +
@@ -276,10 +366,11 @@
         '<button class="btn btn-ghost" id="b-atras">VOLVER</button>',
         true
       );
+      document.querySelectorAll('#s-pos .pos-carta').forEach(b => b.onclick = () => { cfg.pos = b.dataset.v; render(); });
       const bind = (sel, key) => {
         document.querySelectorAll(sel + ' button').forEach(b => b.onclick = () => { cfg[key] = b.dataset.v; render(); });
       };
-      bind('#s-pos', 'pos'); bind('#s-arq', 'arquetipo'); bind('#s-nac', 'nacion');
+      bind('#s-arq', 'arquetipo'); bind('#s-nac', 'nacion');
       $('#b-sig').onclick = () => crear(4);
       $('#b-atras').onclick = () => crear2();
     }
@@ -292,12 +383,12 @@
     function render() {
       poner(
         '<div class="paso-num">PASO 4 DE 4</div>' +
-        '<h2 class="display" style="margin:6px 0 4px">TU PRIMER CLUB</h2>' +
-        '<p class="mini dim" style="margin-bottom:14px">Arrancás a los 16 en la Primera Nacional 🇦🇷. Este club va a ser <b>el club de tu barrio</b> para siempre.</p>' +
+        '<h2 class="display" style="margin:8px 0 4px">TU PRIMER CLUB</h2>' +
+        '<p class="mini dim" style="margin-bottom:14px">Arrancás a los 16 en la Primera Nacional 🇦🇷. Este va a ser <b style="color:var(--texto)">el club de tu barrio</b> para siempre.</p>' +
         '<div class="lista-clubes" id="s-club">' +
         clubes.map(c => '<button class="club-opcion ' + (cfg.clubId === c.id ? 'activo' : '') + '" data-v="' + c.id + '">' + camisetaSVG(c.c1, c.c2, 28) + '<span>' + c.n + '</span></button>').join('') +
         '</div>' +
-        '<button class="btn" id="b-sig" style="margin-top:14px">EMPEZAR MI CARRERA</button>' +
+        '<button class="btn foco" id="b-sig" style="margin-top:14px">▶ EMPEZAR MI CARRERA</button>' +
         '<button class="btn btn-ghost" id="b-atras">VOLVER</button>',
         true
       );
@@ -316,10 +407,9 @@
   // ================= FLUJO DE CARRERA =================
 
   function continuar() {
-    const sig = Engine.avanzar();
+    Engine.avanzar();
     hud();
-    if (sig) renderBeat();
-    else renderBeat(); // finTemporada maneja su propio avance
+    renderBeat();
   }
 
   function renderBeat() {
@@ -331,7 +421,7 @@
     const beat = Engine.beatActual();
     const R = {
       debut: rDebut, pretemporada: rPretemporada, bloque: rBloque,
-      partido: rPartido, evento: rEvento, entrevista: rEntrevista,
+      partido: rPartido, evento: rEvento, eleccion: rEleccion, entrevista: rEntrevista,
       convocatoria: rConvocatoria, torneo: rTorneo, premios: rPremios,
       mercado: rMercado, finTemporada: rFinTemporada
     };
@@ -350,51 +440,126 @@
   function rDebut() {
     const p = Engine.G.p;
     const club = DATA.club(p.clubId);
+    const rival = Engine.G.rival;
     poner(
       '<div class="eyebrow">Temporada ' + Engine.G.anio + ' · Primera Nacional</div>' +
       '<h1 class="display" style="margin:8px 0 14px">EL DÍA UNO</h1>' +
       '<div class="tarjeta">' +
       '<div class="fila" style="margin-bottom:10px">' + camisetaSVG(club.c1, club.c2, 44) + '<div><b>' + club.n + '</b><div class="mini dim">Tu casa. Tu barrio. Tu gente.</div></div></div>' +
-      '<p>Tenés <b>16 años</b>, un bolso con dos mudas y los botines que te regaló tu vieja. El DT, <b>' + Engine.G.dtNombre + '</b>, te mira de arriba a abajo en tu primer entrenamiento con el plantel profesional:</p>' +
+      '<p>Tenés <b>16 años</b>, un bolso con dos mudas y los botines que te regaló tu vieja. El DT, <b>' + Engine.G.dtNombre + '</b>, te mira de arriba a abajo en tu primer entrenamiento:</p>' +
       '<p style="margin-top:10px"><i>"Acá los pibes no se hacen: se hacen ver. Mostrame algo, ' + U.esc(p.apodo) + '."</i></p>' +
+      '</div>' +
+      '<div class="tarjeta" style="margin-top:12px">' +
+      '<div class="eyebrow rojo" style="margin-bottom:8px">⚔ Tu archirrival de toda la carrera</div>' +
+      '<p class="mini"><b>' + rival.nombre + '</b> (' + DATA.club(rival.clubId).n + ') es tu misma posición, tu misma edad, y desde inferiores dicen que es mejor que vos. Cada temporada se compara lo suyo con lo tuyo. <b style="color:var(--rojo)">Que no te pase por arriba.</b></p>' +
       '</div>' +
       '<div class="tarjeta" style="margin-top:12px">' +
       '<div class="eyebrow" style="margin-bottom:8px">Tus socios en la cancha</div>' +
       p.conexiones.map(c => '<div class="fila-sep" style="padding:5px 0"><span class="mini">🤝 <b>' + c.nombre + '</b> <span class="dim">· ' + DATA.POSICIONES[c.pos].n + '</span></span><span class="pill">Nv. 1</span></div>').join('') +
-      '<p class="mini dim" style="margin-top:6px">Jugar juntos sube la conexión: más conexión, más goles y asistencias compartidas.</p>' +
+      '<p class="mini dim" style="margin-top:6px">Jugar juntos sube la conexión: más conexión, más goles compartidos.</p>' +
       '</div>' +
       botonContinuar('SALIR A ENTRENAR')
     );
     bindContinuar();
   }
 
-  // ---- PRETEMPORADA ----
+  // ---- PRETEMPORADA: EL DADO ----
   function rPretemporada(beat) {
-    const p = Engine.G.p;
     if (beat.hecho) { continuar(); return; }
+    if (beat.mejoras) return rMejoras(beat);
     poner(
-      '<div class="eyebrow">Pretemporada ' + Engine.G.anio + '</div>' +
-      '<h2 class="display" style="margin:8px 0 12px">¿DÓNDE PONÉS EL FOCO?</h2>' +
-      '<div class="tarjeta"><p class="mini dim">El DT ' + Engine.G.dtNombre + ' te deja elegir tu plan de enero. Elegí bien: el año se construye acá.</p></div>' +
-      '<div style="margin-top:12px">' +
-      '<button class="opcion" data-op="fisico">🏋️ <b>Doble turno físico</b><span class="mini dim" style="display:block">+Físico, +Ritmo. Llegás como un toro.</span></button>' +
-      '<button class="opcion" data-op="tecnica">🎯 <b>Técnica y definición</b><span class="mini dim" style="display:block">+' + (p.pos === 'ARQ' ? 'Atajadas' : 'Tiro') + ', +Regate. Finura de potrero.</span></button>' +
-      '<button class="opcion" data-op="tactica">🧠 <b>Video y táctica con el DT</b><span class="mini dim" style="display:block">+Pase, +relación con el DT. Cabeza fría.</span></button>' +
-      '</div>'
+      heroHTML('full') +
+      '<div class="tarjeta dado-zona">' +
+      '<div class="dado" id="dado">' +
+      '<span class="punto" style="top:16px;left:16px"></span>' +
+      '<span class="punto" style="top:16px;right:16px"></span>' +
+      '<span class="punto" style="top:50%;left:50%;transform:translate(-50%,-50%)"></span>' +
+      '<span class="punto" style="bottom:16px;left:16px"></span>' +
+      '<span class="punto" style="bottom:16px;right:16px"></span>' +
+      '</div>' +
+      '<h2 class="display">PRETEMPORADA ' + Engine.G.anio + '</h2>' +
+      '<p class="mini dim" style="margin-top:6px">El dado decide qué te ofrece el verano.<br>Vos decidís qué hacer con eso.</p>' +
+      '</div>' +
+      '<button class="btn foco" id="b-dado" style="margin-top:14px">🎲 TIRAR EL DADO</button>'
+    );
+    $('#b-dado').onclick = () => {
+      $('#b-dado').disabled = true;
+      $('#dado').classList.add('girando');
+      U.vibrate([15, 40, 15, 40, 30]);
+      setTimeout(() => {
+        Engine.tirarDado(beat);
+        rMejoras(beat);
+      }, 1000);
+    };
+  }
+
+  function rMejoras(beat) {
+    const mejoras = beat.mejoras.map(id => CONTENT.MEJORAS.find(m => m.id === id)).filter(Boolean);
+    poner(
+      heroHTML('mini') +
+      '<h2 class="display" style="margin:2px 0 4px">PRETEMPORADA ' + Engine.G.anio + '</h2>' +
+      '<p class="mini dim" style="margin-bottom:12px">El dado trajo tres mejoras. <b style="color:var(--texto)">Elegí una.</b></p>' +
+      mejoras.map((m, i) =>
+        '<button class="opcion ' + (m.dorada ? 'op-oro' : '') + '" data-i="' + i + '">' +
+        (m.dorada ? '<span class="tag-dorada">DORADA</span>' : '') +
+        '<span class="op-titulo">' + m.t + '</span>' +
+        '<span class="op-d">' + m.d + '</span>' +
+        fxChips(m.fx) +
+        '<span class="marca-agua">' + m.tag + '</span>' +
+        '</button>'
+      ).join('')
     );
     document.querySelectorAll('.opcion').forEach(b => b.onclick = () => {
-      const op = b.dataset.op;
-      let fx;
-      if (op === 'fisico') fx = { attr: { fis: 1, rit: 1 }, forma: 4 };
-      else if (op === 'tecnica') fx = p.pos === 'ARQ' ? { attr: { def: 1, reg: 1 }, forma: 3 } : { attr: { tir: 1, reg: 1 }, forma: 3 };
-      else fx = { attr: { pas: 1 }, rel: { dt: 6 }, forma: 2 };
-      const cambios = Engine.aplicarFx(fx);
-      beat.hecho = true; Engine.guardar();
+      const m = mejoras[+b.dataset.i];
+      const r = Engine.elegirMejora(beat, m.id);
+      hud();
       poner(
-        '<h2 class="display" style="margin:8px 0 12px">PRETEMPORADA COMPLETA</h2>' +
-        '<div class="tarjeta"><p>Un mes de laburo en silencio. Los resultados se van a ver adentro de la cancha.</p>' + deltasHTML(cambios) + '</div>' +
+        heroHTML('full') +
+        '<div class="tarjeta ' + (m.dorada ? 'tarjeta-oro' : '') + '">' +
+        '<div class="sello verde" style="margin-bottom:10px">MEJORA APLICADA</div>' +
+        '<h3 class="display">' + m.t + '</h3>' +
+        '<p class="mini dim" style="margin-top:6px">Un verano entero de eso. Se nota apenas pisás la cancha.</p>' +
+        deltasHTML(r.cambios) + '</div>' +
         botonContinuar('ARRANCA EL TORNEO')
       );
+      mostrarCartas(r.cartas);
+      bindContinuar();
+    });
+  }
+
+  // ---- ELECCIÓN (draft con efectos visibles) ----
+  function rEleccion(beat) {
+    if (beat.resuelto) { continuar(); return; }
+    if (!beat.elId) {
+      const e = Engine.elegirEleccion();
+      if (!e) { continuar(); return; }
+      beat.elId = e.id; Engine.guardar();
+    }
+    const e = CONTENT.ELECCIONES.find(x => x.id === beat.elId);
+    if (!e) { continuar(); return; }
+    poner(
+      heroHTML('mini') +
+      '<div class="eyebrow" style="margin-bottom:6px">Vos decidís</div>' +
+      '<h2 class="display" style="margin-bottom:4px">' + e.icon + ' ' + e.t + '</h2>' +
+      '<p class="mini dim" style="margin-bottom:12px">' + e.d + '</p>' +
+      e.ops.map((op, i) =>
+        '<button class="opcion" data-i="' + i + '">' +
+        '<span class="op-titulo" style="font-size:18px">' + op.t + '</span>' +
+        fxChips(op.fx) +
+        '</button>'
+      ).join('')
+    );
+    document.querySelectorAll('.opcion').forEach(b => b.onclick = () => {
+      const op = e.ops[+b.dataset.i];
+      const r = Engine.resolverOpcion(e, op);
+      beat.resuelto = true; Engine.guardar(); hud();
+      poner(
+        heroHTML('mini') +
+        '<div class="tarjeta"><div class="sello verde" style="margin-bottom:10px">HECHO</div>' +
+        '<p>' + r.res + '</p>' + deltasHTML(r.cambios) + '</div>' +
+        botonContinuar()
+      );
+      mostrarCartas(r.cartas);
       bindContinuar();
     });
   }
@@ -406,21 +571,23 @@
     hud();
     const esArq = p.pos === 'ARQ';
     poner(
-      '<div class="eyebrow">Fechas del torneo · tramo ' + (beat.idx + 1) + ' de ' + beat.de + '</div>' +
-      '<h2 class="display" style="margin:8px 0 12px">' + U.esc(d.titulo) + '</h2>' +
+      heroHTML('full') +
+      '<div class="eyebrow" style="margin-bottom:4px">Fechas del torneo · tramo ' + (beat.idx + 1) + ' de ' + beat.de + '</div>' +
+      '<h2 class="display" style="margin-bottom:12px">' + U.esc(d.titulo) + '</h2>' +
       '<div class="tarjeta">' +
-      '<div class="grilla-3 centrado">' +
-      '<div><div class="display" style="font-size:26px;color:var(--verde)">' + d.g + '</div><div class="mini dim">Ganados</div></div>' +
-      '<div><div class="display" style="font-size:26px;color:var(--tiza-dim)">' + d.e + '</div><div class="mini dim">Empates</div></div>' +
-      '<div><div class="display" style="font-size:26px;color:var(--rojo)">' + d.p + '</div><div class="mini dim">Perdidos</div></div>' +
-      '</div><hr class="separador">' +
-      '<div class="grilla-3 centrado">' +
-      '<div><div class="display" style="font-size:22px">' + d.pj + '</div><div class="mini dim">Jugados</div></div>' +
+      '<div class="chips chips-3" style="margin-top:0">' +
+      '<div class="chip"><div class="ch-v verde">' + d.g + '</div><div class="ch-l">Ganados</div></div>' +
+      '<div class="chip"><div class="ch-v">' + d.e + '</div><div class="ch-l">Empates</div></div>' +
+      '<div class="chip"><div class="ch-v rojo">' + d.p + '</div><div class="ch-l">Perdidos</div></div>' +
+      '</div>' +
+      '<div class="chips chips-3">' +
+      '<div class="chip"><div class="ch-v">' + d.pj + '</div><div class="ch-l">Jugaste</div></div>' +
       (esArq
-        ? '<div><div class="display" style="font-size:22px">' + d.atajadas + '</div><div class="mini dim">Atajadas</div></div><div><div class="display" style="font-size:22px">' + d.vallas + '</div><div class="mini dim">Vallas</div></div>'
-        : '<div><div class="display" style="font-size:22px">' + d.goles + '</div><div class="mini dim">Goles</div></div><div><div class="display" style="font-size:22px">' + d.asist + '</div><div class="mini dim">Asist.</div></div>') +
-      '</div><hr class="separador">' +
-      '<div class="fila-sep"><span class="stat-nombre">Tu puntaje medio</span><b style="color:' + (parseFloat(d.rating) >= 7 ? 'var(--verde)' : parseFloat(d.rating) >= 6.3 ? 'var(--celeste)' : 'var(--rojo)') + '">' + d.rating + '</b></div>' +
+        ? '<div class="chip"><div class="ch-v amarillo">' + d.atajadas + '</div><div class="ch-l">Atajadas</div></div><div class="chip"><div class="ch-v amarillo">' + d.vallas + '</div><div class="ch-l">Vallas</div></div>'
+        : '<div class="chip"><div class="ch-v amarillo">' + d.goles + '</div><div class="ch-l">Goles</div></div><div class="chip"><div class="ch-v amarillo">' + d.asist + '</div><div class="ch-l">Asist.</div></div>') +
+      '</div>' +
+      '<hr class="separador">' +
+      '<div class="fila-sep"><span class="stat-nombre">Tu puntaje medio</span><b style="color:' + (parseFloat(d.rating) >= 7 ? 'var(--acento)' : parseFloat(d.rating) >= 6.3 ? 'var(--amarillo)' : 'var(--rojo)') + '">' + d.rating + '</b></div>' +
       '<div class="fila-sep" style="margin-top:6px"><span class="stat-nombre">Posición en la tabla</span><b>' + d.posicion + '° de ' + d.nClubes + '</b></div>' +
       '</div>' +
       (d.notas.length ? '<div class="tarjeta" style="margin-top:12px">' + d.notas.map(n => '<p class="mini" style="padding:3px 0">' + n + '</p>').join('') + '</div>' : '') +
@@ -438,7 +605,7 @@
     const rival = DATA.club(prep.rivalId);
     const hechos = prep.resueltos.length;
     poner(
-      '<div class="eyebrow">' + U.esc(prep.compNombre) + '</div>' +
+      '<div class="eyebrow rojo">' + U.esc(prep.compNombre) + '</div>' +
       '<div class="tarjeta" style="margin-top:10px">' +
       '<div class="vs">' +
       '<div class="vs-equipo">' + camisetaSVG(club.c1, club.c2, 46) + club.n + '</div>' +
@@ -491,7 +658,7 @@
       : (r.misGoles ? r.misGoles + ' gol' + (r.misGoles > 1 ? 'es' : '') + ' tuyo' + (r.misGoles > 1 ? 's' : '') : null);
     poner(
       '<div class="diario">' +
-      '<div class="diario-cabecera"><span class="diario-nombre">LA VOZ DEL POTRERO</span><span class="diario-fecha">' + Engine.G.anio + '</span></div>' +
+      '<div class="diario-cabecera"><span class="diario-nombre">La Voz del Potrero</span><span class="diario-fecha">' + Engine.G.anio + '</span></div>' +
       '<h2>' + U.esc(r.titular) + '</h2>' +
       '<div class="diario-baja">' + club.corto + ' ' + r.marcador + ' ' + rival.corto + (aporte ? ' · ' + aporte : '') + ' · Tu puntaje: ' + r.rating + '</div>' +
       '</div>' +
@@ -505,7 +672,7 @@
     if (bp) bp.onclick = () => rEntrevistaInline(r.gano ? 'clasicoWin' : 'derrota', () => { rPartidoResultado(beat); });
   }
 
-  // ---- EVENTO ----
+  // ---- EVENTO (narrativo, con riesgo oculto) ----
   function rEvento(beat) {
     if (!beat.evId) {
       const ev = Engine.elegirEvento(beat.dorada);
@@ -519,21 +686,27 @@
     const d = typeof ev.d === 'function' ? ev.d(p) : ev.d;
     const oro = !!ev.dorada;
     poner(
-      (oro ? '<div class="sello oro" style="margin-bottom:8px">⭐ DECISIÓN DORADA · MUY RARA</div>' : '<div class="eyebrow" style="margin-bottom:8px">Algo pasa…</div>') +
+      heroHTML(oro ? '' : 'mini') +
+      (oro ? '<div class="sello oro" style="margin-bottom:8px">⭐ DECISIÓN DORADA · MUY RARA</div>' : '<div class="eyebrow" style="margin-bottom:6px">Algo pasa…</div>') +
       '<div class="tarjeta ' + (oro ? 'tarjeta-oro' : '') + '">' +
       '<div style="font-size:34px;line-height:1">' + ev.icon + '</div>' +
       '<h2 class="display" style="margin:8px 0 8px">' + U.esc(ev.t) + '</h2>' +
-      '<p class="mini" style="color:' + (oro ? '#e8dcae' : 'var(--tiza)') + '">' + d + '</p>' +
+      '<p class="mini" style="color:' + (oro ? '#e8dcae' : 'var(--texto)') + '">' + d + '</p>' +
       '</div>' +
       '<div style="margin-top:12px" id="ops">' +
-      ev.ops.map((op, i) => '<button class="opcion ' + (oro ? 'op-oro' : '') + '" data-i="' + i + '">' + op.t + (op.sub ? '<span class="op-sub">⚠ ' + op.sub + '</span>' : '') + '</button>').join('') +
-      '</div>'
+      ev.ops.map((op, i) => '<button class="opcion ' + (oro ? 'op-oro' : '') + '" data-i="' + i + '">' +
+        '<span class="op-titulo" style="font-size:18px">' + op.t + '</span>' +
+        (op.sub ? '<span class="op-sub">⚠ ' + op.sub + '</span>' : '') +
+        '</button>').join('') +
+      '</div>' +
+      '<p class="mini dim centrado" style="margin-top:10px">Acá no hay chips: las consecuencias se descubren. 🎲</p>'
     );
     document.querySelectorAll('#ops .opcion').forEach(b => b.onclick = () => {
       const op = ev.ops[+b.dataset.i];
       const r = Engine.resolverOpcion(ev, op);
       beat.resuelto = true; Engine.guardar(); hud();
       poner(
+        heroHTML('mini') +
         '<div class="tarjeta ' + (oro ? 'tarjeta-oro' : '') + '">' +
         '<div class="sello ' + (r.malo ? 'rojo' : 'verde') + '" style="margin-bottom:10px">' + (r.malo ? 'SALIÓ MAL' : 'HECHO') + '</div>' +
         '<p>' + r.res + '</p>' + deltasHTML(r.cambios) + '</div>' +
@@ -557,11 +730,11 @@
     const q = typeof ent.q === 'function' ? ent.q(p) : ent.q;
     let tiempo = 9;
     poner(
-      '<div class="eyebrow">🎤 Zona mixta · en vivo</div>' +
+      '<div class="eyebrow rojo">🎤 Zona mixta · en vivo</div>' +
       '<div class="timer-barra"><i id="timer-i"></i></div>' +
       '<div class="tarjeta"><p style="font-weight:700">' + q + '</p><p class="mini dim" style="margin-top:6px">Contestá antes de que se corte la nota…</p></div>' +
       '<div style="margin-top:12px" id="ops">' +
-      ent.ops.map((op, i) => '<button class="opcion" data-i="' + i + '">' + op.t + '</button>').join('') +
+      ent.ops.map((op, i) => '<button class="opcion" data-i="' + i + '"><span class="op-titulo" style="font-size:17px">' + op.t + '</span></button>').join('') +
       '</div>'
     );
     const barraEl = $('#timer-i');
@@ -662,7 +835,7 @@
     if (t.campeon) {
       poner(
         '<div class="diario">' +
-        '<div class="diario-cabecera"><span class="diario-nombre">LA VOZ DEL POTRERO</span><span class="diario-fecha">' + Engine.G.anio + '</span></div>' +
+        '<div class="diario-cabecera"><span class="diario-nombre">La Voz del Potrero</span><span class="diario-fecha">' + Engine.G.anio + '</span></div>' +
         '<h2>¡' + t.nacion.n.toUpperCase() + ' CAMPEÓN ' + (beat.comp === 'mundial' ? 'DEL MUNDO' : 'DE AMÉRICA') + '!</h2>' +
         '<div class="diario-baja">Y vos estuviste ahí, con la ' + Engine.G.p.dorsal + ' en la espalda. Para siempre.</div>' +
         '</div>' + botonContinuar('VOLVER AL CLUB')
@@ -684,8 +857,9 @@
     hud();
     if (beat.galaJugada || !pc.finalista) {
       poner(
-        '<div class="eyebrow">Fin de año futbolero</div>' +
-        '<h2 class="display" style="margin:8px 0 12px">PREMIOS DE LA TEMPORADA</h2>' +
+        heroHTML('mini') +
+        '<div class="eyebrow" style="margin-bottom:4px">Fin de año futbolero</div>' +
+        '<h2 class="display" style="margin-bottom:12px">PREMIOS DE LA TEMPORADA</h2>' +
         (pc.premios.length
           ? pc.premios.map(pr => '<div class="tarjeta" style="margin-top:10px"><p>' + pr.txt + '</p></div>').join('')
           : '<div class="tarjeta"><p class="dim">Temporada sin premios individuales. Los años grandes se construyen con años normales.</p></div>') +
@@ -697,7 +871,6 @@
       bindContinuar();
       return;
     }
-    // finalista del Balón de Oro
     poner(
       '<div class="sello oro" style="margin-bottom:10px">🥇 NOMINACIÓN HISTÓRICA</div>' +
       '<h1 class="display" style="margin:0 0 12px">GALA DEL<br>BALÓN DE ORO</h1>' +
@@ -720,16 +893,15 @@
       beat.galaJugada = true; Engine.guardar(); hud();
       if (r.gano) confetti(true);
       poner(
-        r.gano
-          ? '<div class="diario"><div class="diario-cabecera"><span class="diario-nombre">LA VOZ DEL POTRERO</span><span class="diario-fecha">' + Engine.G.anio + '</span></div>' +
+        (r.gano
+          ? '<div class="diario"><div class="diario-cabecera"><span class="diario-nombre">La Voz del Potrero</span><span class="diario-fecha">' + Engine.G.anio + '</span></div>' +
             '<h2>¡BALÓN DE ORO PARA ' + U.esc(p.apodo).toUpperCase() + '!</h2>' +
             '<div class="diario-baja">' + U.num(r.misVotos) + ' votos contra ' + U.num(r.votosRival) + ' de ' + r.rival.n + '. El mejor del mundo salió del potrero.</div></div>'
           : '<div class="tarjeta tarjeta-oro"><div class="sello" style="margin-bottom:10px">SEGUNDO LUGAR</div>' +
-            '<p>El Balón de Oro fue para <b>' + r.rival.n + '</b> por ' + U.num(r.votosRival) + ' votos contra tus ' + U.num(r.misVotos) + '. Aplaudiste con bronca contenida. El año que viene es tuyo.</p></div>',
-        false
+            '<p>El Balón de Oro fue para <b>' + r.rival.n + '</b> por ' + U.num(r.votosRival) + ' votos contra tus ' + U.num(r.misVotos) + '. Aplaudiste con bronca contenida. El año que viene es tuyo.</p></div>') +
+        botonContinuar('MERCADO DE PASES')
       );
       mostrarCartas(r.cartas);
-      screen().insertAdjacentHTML('beforeend', botonContinuar('MERCADO DE PASES'));
       bindContinuar();
     };
   }
@@ -746,8 +918,9 @@
 
     if (!hayAlgo) {
       poner(
-        '<div class="eyebrow">Mercado de pases</div>' +
-        '<h2 class="display" style="margin:8px 0 12px">TELÉFONO EN SILENCIO</h2>' +
+        heroHTML('mini') +
+        '<div class="eyebrow" style="margin-bottom:4px">Mercado de pases</div>' +
+        '<h2 class="display" style="margin-bottom:12px">TELÉFONO EN SILENCIO</h2>' +
         '<div class="tarjeta"><p class="dim">Ningún club preguntó por vos este año. Tu representante dice que "hay que hacer una gran temporada". Fácil decirlo desde la oficina.</p></div>' +
         botonContinuar()
       );
@@ -756,9 +929,10 @@
     }
 
     poner(
-      '<div class="eyebrow">Mercado de pases · ' + Engine.G.anio + '</div>' +
-      '<h2 class="display" style="margin:8px 0 4px">SUENA EL TELÉFONO</h2>' +
-      (expira ? '<p class="mini" style="color:var(--rojo);font-weight:700;margin-bottom:10px">⚠ Tu contrato vence: tenés que decidir tu futuro.</p>' : '<p class="mini dim" style="margin-bottom:10px">Tenés contrato vigente. Podés escuchar ofertas o quedarte.</p>') +
+      heroHTML('mini') +
+      '<div class="eyebrow" style="margin-bottom:4px">Mercado de pases · ' + Engine.G.anio + '</div>' +
+      '<h2 class="display" style="margin-bottom:4px">SUENA EL TELÉFONO</h2>' +
+      (expira ? '<p class="mini" style="color:var(--rojo);font-weight:800;margin-bottom:10px">⚠ TU CONTRATO VENCE: TENÉS QUE DECIDIR TU FUTURO.</p>' : '<p class="mini dim" style="margin-bottom:10px">Tenés contrato vigente. Podés escuchar ofertas o quedarte.</p>') +
       '<div id="ofertas">' +
       of.ofertas.map((o, i) => {
         const c = DATA.club(o.clubId);
@@ -766,7 +940,7 @@
         return '<div class="tarjeta" style="margin-top:10px">' +
           '<div class="fila">' + camisetaSVG(c.c1, c.c2, 40) +
           '<div style="flex:1;min-width:0"><b>' + c.n + '</b><div class="mini dim">' + l.bandera + ' ' + l.n + '</div></div>' +
-          '<div style="text-align:right"><div style="font-weight:800;color:var(--verde)">' + U.money(o.sueldo) + '</div><div class="mini dim">por año · ' + o.anios + ' años</div></div></div>' +
+          '<div style="text-align:right"><div style="font-weight:800;color:var(--amarillo)">' + U.money(o.sueldo) + '</div><div class="mini dim">por año · ' + o.anios + ' años</div></div></div>' +
           '<p class="mini dim" style="margin-top:8px">' + o.nota + '</p>' +
           '<button class="btn btn-mini" data-of="' + i + '" style="margin-top:10px">FICHAR</button>' +
           '</div>';
@@ -774,7 +948,7 @@
       (of.renovacion && expira ? '<div class="tarjeta" style="margin-top:10px">' +
         '<div class="fila">' + camisetaSVG(DATA.club(p.clubId).c1, DATA.club(p.clubId).c2, 40) +
         '<div style="flex:1"><b>Renovar con ' + DATA.club(p.clubId).n + '</b><div class="mini dim">El club quiere que te quedes</div></div>' +
-        '<div style="text-align:right"><div style="font-weight:800;color:var(--verde)">' + U.money(of.renovacion.sueldo) + '</div><div class="mini dim">por año · ' + of.renovacion.anios + ' años</div></div></div>' +
+        '<div style="text-align:right"><div style="font-weight:800;color:var(--amarillo)">' + U.money(of.renovacion.sueldo) + '</div><div class="mini dim">por año · ' + of.renovacion.anios + ' años</div></div></div>' +
         '<button class="btn btn-mini btn-ghost" id="b-renovar" style="margin-top:10px">RENOVAR</button></div>' : '') +
       '</div>' +
       (!expira ? '<button class="btn btn-ghost" id="b-quedarse" style="margin-top:12px">QUEDARME COMO ESTOY</button>' : '')
@@ -793,7 +967,7 @@
       const c = DATA.club(o.clubId);
       hud();
       poner(
-        '<div class="diario"><div class="diario-cabecera"><span class="diario-nombre">LA VOZ DEL POTRERO</span><span class="diario-fecha">MERCADO</span></div>' +
+        '<div class="diario"><div class="diario-cabecera"><span class="diario-nombre">La Voz del Potrero</span><span class="diario-fecha">MERCADO</span></div>' +
         '<h2>' + U.esc(p.apodo).toUpperCase() + ' ES NUEVO JUGADOR DE ' + c.n.toUpperCase() + '</h2>' +
         '<div class="diario-baja">' + (esRival ? 'La traición del año: cruzó la vereda. Pasacalles y bronca en su ex club.' : 'Se despidió con una carta abierta: "Gracias por tanto".') + '</div></div>' +
         '<div class="tarjeta" style="margin-top:12px"><p class="mini dim">Club nuevo, vestuario nuevo: tu <b>química</b> arranca de abajo y tus <b>conexiones</b> se reinician. A ganarse el lugar de vuelta.</p></div>' +
@@ -813,40 +987,36 @@
     if (bq) bq.onclick = cerrarMercado;
   }
 
-  // ---- FIN DE TEMPORADA ----
+  // ---- FIN DE TEMPORADA: LA CRÓNICA ----
   function rFinTemporada() {
     const cierre = Engine.cerrarTemporada();
     const p = Engine.G.p;
     const r = cierre.resumen;
-    const club = DATA.club(r.clubId);
+    const cr = cierre.cronica;
     hud();
-    const esArq = p.pos === 'ARQ';
     poner(
-      '<div class="eyebrow">Cierre de temporada ' + r.anio + '</div>' +
-      '<h2 class="display" style="margin:8px 0 12px">BALANCE DEL AÑO</h2>' +
-      '<div class="tarjeta">' +
-      '<div class="fila" style="margin-bottom:8px">' + camisetaSVG(club.c1, club.c2, 36) + '<b>' + club.n + '</b></div>' +
-      '<div class="grilla-3 centrado">' +
-      '<div><div class="display" style="font-size:24px">' + r.pj + '</div><div class="mini dim">Partidos</div></div>' +
-      (esArq
-        ? '<div><div class="display" style="font-size:24px">' + r.atajadas + '</div><div class="mini dim">Atajadas</div></div><div><div class="display" style="font-size:24px">' + r.vallas + '</div><div class="mini dim">Vallas</div></div>'
-        : '<div><div class="display" style="font-size:24px">' + r.goles + '</div><div class="mini dim">Goles</div></div><div><div class="display" style="font-size:24px">' + r.asist + '</div><div class="mini dim">Asist.</div></div>') +
-      '</div>' +
-      '<hr class="separador">' +
-      '<div class="fila-sep"><span class="stat-nombre">Posición final</span><b>' + (r.posicion || '—') + '°</b></div>' +
-      '<div class="fila-sep" style="margin-top:5px"><span class="stat-nombre">Puntaje medio</span><b>' + (r.rating || '—') + '</b></div>' +
-      (r.titulos.length ? '<div class="fila-sep" style="margin-top:5px"><span class="stat-nombre">Títulos</span><b>' + r.titulos.map(t => DATA.comp(t).n).join(' · ') + '</b></div>' : '') +
+      '<div class="diario">' +
+      '<div class="diario-cabecera"><span class="diario-nombre">La Voz del Potrero</span><span class="diario-fecha">DIC ' + r.anio + ' · TEMPORADA ' + (p.temporadaN - 1) + '</span></div>' +
+      '<h2>' + cr.titular + '</h2>' +
+      '<div class="diario-baja">«' + U.esc(p.apodo) + '» cerró su temporada con ' + DATA.club(r.clubId).n + '. Todo esto, algún día, va a ser una crónica.</div>' +
+      '<div class="diario-bullets">' + cr.bullets.map(b => '<p>' + b + '</p>').join('') + '</div>' +
+      '<p class="diario-mision">' + cr.fase.icon + ' ' + cr.fase.d + '</p>' +
       '</div>' +
       '<div class="tarjeta" style="margin-top:12px">' +
       '<div class="eyebrow" style="margin-bottom:8px">La plata del año</div>' +
-      cierre.lineas.map(l => '<div class="fila-sep mini" style="padding:3px 0"><span class="dim">' + l.n + '</span><span style="font-weight:800;color:' + (l.v >= 0 ? 'var(--verde)' : 'var(--rojo)') + '">' + U.money(l.v) + '</span></div>').join('') +
-      '<hr class="separador"><div class="fila-sep"><b>Balance</b><b style="color:' + (cierre.ingreso >= 0 ? 'var(--verde)' : 'var(--rojo)') + '">' + U.money(cierre.ingreso) + '</b></div>' +
+      cierre.lineas.map(l => '<div class="fila-sep mini" style="padding:3px 0"><span class="dim">' + l.n + '</span><span style="font-weight:800;color:' + (l.v >= 0 ? 'var(--acento)' : 'var(--rojo)') + '">' + U.money(l.v) + '</span></div>').join('') +
+      '<hr class="separador"><div class="fila-sep"><b>Balance</b><b style="color:' + (cierre.ingreso >= 0 ? 'var(--acento)' : 'var(--rojo)') + '">' + U.money(cierre.ingreso) + '</b></div>' +
       '</div>' +
-      (cierre.crecimiento.length ? '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow" style="margin-bottom:8px">Tu evolución</div><div class="cambios">' +
-        cierre.crecimiento.map(c => '<span class="delta ' + (c.delta > 0 ? 'sube' : 'baja') + '">' + U.signo(c.delta) + ' ' + Engine.nombreAttr(c.k) + '</span>').join('') + '</div></div>' : '') +
+      (cierre.crecimiento.length ? '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow" style="margin-bottom:8px">Tu evolución natural</div><div class="cambios">' +
+        (function () {
+          const suma = {};
+          cierre.crecimiento.forEach(c => { suma[c.k] = (suma[c.k] || 0) + c.delta; });
+          return Object.keys(suma).filter(k => suma[k] !== 0).map(k =>
+            '<span class="delta ' + (suma[k] > 0 ? 'sube' : 'baja') + '">' + U.signo(suma[k]) + ' ' + Engine.nombreAttr(k) + '</span>').join('');
+        })() + '</div></div>' : '') +
       (cierre.retiroForzoso
         ? '<button class="btn" id="b-retiro" style="margin-top:14px">COLGAR LOS BOTINES</button>'
-        : botonContinuar('TEMPORADA ' + Engine.G.anio) + (cierre.retiroDisponible ? '<button class="btn btn-ghost" id="b-retiro">🌅 RETIRARME (' + p.edad + ' años)</button>' : ''))
+        : botonContinuar('▶ TEMPORADA ' + Engine.G.anio) + (cierre.retiroDisponible ? '<button class="btn btn-ghost" id="b-retiro">🌅 RETIRARME (' + p.edad + ' AÑOS)</button>' : ''))
     );
     mostrarCartas(cierre.cartas);
     const bc = $('#b-cont');
@@ -864,29 +1034,32 @@
     const p = Engine.G.p;
     hud();
     $('#hud').classList.add('oculto'); $('#tabs').classList.add('oculto');
-    confetti(final.pts >= 1300);
+    confetti(final.pts >= 1450);
     const esArq = p.pos === 'ARQ';
+    const d = Engine.duelo();
     poner(
       '<div class="centrado" style="padding-top:20px">' +
       '<div style="font-size:52px">' + final.nivel.icon + '</div>' +
       '<div class="eyebrow oro" style="margin-top:8px">Tu lugar en la historia</div>' +
       '<h1 class="display" style="margin:6px 0">' + final.nivel.n + '</h1>' +
       '<p class="mini dim" style="max-width:34ch;margin:0 auto">' + final.nivel.d + '</p>' +
-      '<div class="display" style="font-size:46px;margin-top:14px;color:var(--oro-1)">' + U.num(final.pts) + '</div>' +
+      '<div class="display-num" style="font-size:48px;margin-top:14px;color:var(--oro-1)">' + U.num(final.pts) + '</div>' +
       '<div class="mini dim">PUNTOS DE LEYENDA</div>' +
       '</div>' +
       '<div class="tarjeta" style="margin-top:16px">' +
       '<div class="eyebrow" style="margin-bottom:8px">' + U.esc(p.nombre) + ' «' + U.esc(p.apodo) + '»</div>' +
-      '<div class="grilla-3 centrado">' +
-      '<div><div class="display" style="font-size:22px">' + p.stats.pj + '</div><div class="mini dim">Partidos</div></div>' +
+      '<div class="chips chips-3" style="margin-top:0">' +
+      '<div class="chip"><div class="ch-v">' + p.stats.pj + '</div><div class="ch-l">Partidos</div></div>' +
       (esArq
-        ? '<div><div class="display" style="font-size:22px">' + p.stats.atajadas + '</div><div class="mini dim">Atajadas</div></div><div><div class="display" style="font-size:22px">' + p.stats.vallas + '</div><div class="mini dim">Vallas</div></div>'
-        : '<div><div class="display" style="font-size:22px">' + p.stats.goles + '</div><div class="mini dim">Goles</div></div><div><div class="display" style="font-size:22px">' + p.stats.asist + '</div><div class="mini dim">Asist.</div></div>') +
-      '</div><hr class="separador">' +
+        ? '<div class="chip"><div class="ch-v amarillo">' + p.stats.atajadas + '</div><div class="ch-l">Atajadas</div></div><div class="chip"><div class="ch-v amarillo">' + p.stats.vallas + '</div><div class="ch-l">Vallas</div></div>'
+        : '<div class="chip"><div class="ch-v amarillo">' + p.stats.goles + '</div><div class="ch-l">Goles</div></div><div class="chip"><div class="ch-v amarillo">' + p.stats.asist + '</div><div class="ch-l">Asist.</div></div>') +
+      '</div>' +
+      '<hr class="separador">' +
       '<div class="fila-sep mini"><span class="dim">Títulos ganados</span><b>' + p.palmares.length + '</b></div>' +
       '<div class="fila-sep mini" style="margin-top:4px"><span class="dim">Premios individuales</span><b>' + p.premios.length + '</b></div>' +
       '<div class="fila-sep mini" style="margin-top:4px"><span class="dim">Cartas coleccionadas</span><b>' + p.cartas.length + ' / ' + CONTENT.CARTAS.length + '</b></div>' +
-      '<div class="fila-sep mini" style="margin-top:4px"><span class="dim">Temporadas</span><b>' + final.temporadas + '</b></div>' +
+      '<div class="fila-sep mini" style="margin-top:4px"><span class="dim">Duelo vs ' + U.esc(Engine.G.rival.apellido) + '</span><b style="color:' + (d.gano ? 'var(--acento)' : 'var(--rojo)') + '">' + d.mio + '-' + d.suyo + (d.gano ? ' · GANASTE' : ' · TE GANÓ') + '</b></div>' +
+      '<div class="fila-sep mini" style="margin-top:4px"><span class="dim">Ganado en la carrera</span><b>' + U.money(p.ganado || 0) + '</b></div>' +
       '</div>' +
       (p.palmares.length ? '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow" style="margin-bottom:8px">Vitrina</div>' +
         agruparPalmares(p.palmares) + '</div>' : '') +
@@ -921,26 +1094,31 @@
     const p = Engine.G.p;
     const club = DATA.club(p.clubId);
     const nac = DATA.nacion(p.nacion);
-    const ovr = Engine.overall(p);
+    const rival = Engine.G.rival;
+    const d = Engine.duelo();
     poner(
+      heroHTML('full') +
       '<div class="tarjeta">' +
       '<div class="fila">' +
-      '<div class="avatar-marco" style="width:76px;height:76px">' + avatarSVG(p.look, 66) + '</div>' +
+      '<div class="avatar-marco" style="width:66px;height:66px">' + avatarSVG(p.look, 58) + '</div>' +
       '<div style="flex:1;min-width:0">' +
-      '<div class="eyebrow">' + DATA.POSICIONES[p.pos].n + ' · ' + (nac ? nac.bandera : '') + ' · ' + p.pie + '</div>' +
-      '<h2 class="display" style="font-size:22px">' + U.esc(p.nombre) + '</h2>' +
-      '<div class="mini dim">«' + U.esc(p.apodo) + '» · #' + p.dorsal + (p.capitan ? ' · Ⓒ Capitán' : '') + (p.seleccionado ? ' · 🌍 Seleccionado' : '') + '</div>' +
-      '</div>' +
-      '<div class="centrado"><div class="display" style="font-size:34px;color:var(--celeste)">' + ovr + '</div><div class="mini dim">MEDIA</div></div>' +
-      '</div></div>' +
+      '<b>' + U.esc(p.nombre) + '</b>' +
+      '<div class="mini dim">' + DATA.POSICIONES[p.pos].n + ' · ' + (nac ? nac.bandera + ' ' + nac.n : '') + ' · ' + p.pie + '</div>' +
+      '<div class="mini dim">' + (p.capitan ? 'Ⓒ Capitán · ' : '') + (p.seleccionado ? '🌍 Seleccionado · ' : '') + 'Contrato: ' + Math.max(0, p.contrato.anios) + ' año(s) · ' + U.money(p.contrato.sueldo) + '/año</div>' +
+      '</div></div></div>' +
 
-      '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow" style="margin-bottom:10px">Atributos</div>' +
-      ['rit', 'tir', 'pas', 'reg', 'def', 'fis'].map(k => barra(Engine.nombreAttr(k), p.attr[k], 99)).join('') +
+      '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow rojo" style="margin-bottom:10px">⚔ El duelo de tu carrera</div>' +
+      '<div class="vs">' +
+      '<div class="vs-equipo"><span class="display-num" style="font-size:34px;color:' + (d.gano ? 'var(--acento)' : 'var(--texto)') + '">' + d.mio + '</span>' + U.esc(p.apodo) + '</div>' +
+      '<div class="vs-x">' + d.etiqueta + '</div>' +
+      '<div class="vs-equipo"><span class="display-num" style="font-size:34px;color:' + (!d.gano ? 'var(--rojo)' : 'var(--texto)') + '">' + d.suyo + '</span>' + U.esc(rival.nombre) + '</div>' +
+      '</div>' +
+      '<p class="mini dim centrado" style="margin-top:10px">' + U.esc(rival.nombre) + ' juega hoy en ' + DATA.club(rival.clubId).n + '. El duelo es a carrera completa.</p>' +
       '</div>' +
 
       '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow" style="margin-bottom:10px">Estado</div>' +
-      barra('Forma', p.forma, 100, p.forma >= 60 ? 'b-verde' : (p.forma < 40 ? 'b-rojo' : '')) +
-      barra('Moral', p.moral, 100, p.moral >= 60 ? 'b-verde' : (p.moral < 40 ? 'b-rojo' : '')) +
+      barra('Forma', p.forma, 100, p.forma >= 60 ? 'b-verde' : (p.forma < 40 ? 'b-rojo' : 'b-amarillo')) +
+      barra('Moral', p.moral, 100, p.moral >= 60 ? 'b-verde' : (p.moral < 40 ? 'b-rojo' : 'b-amarillo')) +
       barra('Química de equipo', p.quimica, 100) +
       barra('Fama', p.fama, 100, 'b-oro') +
       (p.lesion > 0 ? '<p class="mini" style="color:var(--rojo);font-weight:700">🩹 Lesionado: ~' + p.lesion + ' semanas</p>' : '') +
@@ -948,16 +1126,15 @@
 
       '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow" style="margin-bottom:10px">Relaciones</div>' +
       [['dt', 'El DT'], ['vestuario', 'Vestuario'], ['hinchada', 'Hinchada'], ['prensa', 'Prensa'], ['familia', 'Familia']].map(x =>
-        barra(x[1], (p.rel[x[0]] + 100) / 2, 100, p.rel[x[0]] >= 20 ? 'b-verde' : (p.rel[x[0]] <= -20 ? 'b-rojo' : ''))
+        barra(x[1], (p.rel[x[0]] + 100) / 2, 100, p.rel[x[0]] >= 20 ? 'b-verde' : (p.rel[x[0]] <= -20 ? 'b-rojo' : 'b-amarillo'))
       ).join('') +
       '</div>' +
 
       '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow" style="margin-bottom:10px">Conexiones</div>' +
       p.conexiones.map(c =>
         '<div class="fila-sep" style="padding:4px 0"><span class="mini">🤝 <b>' + c.nombre + '</b> <span class="dim">(' + DATA.POSICIONES[c.pos].n + ')</span></span>' +
-        '<span class="mini" style="color:var(--celeste);font-weight:800">' + '●'.repeat(c.nivel) + '○'.repeat(5 - c.nivel) + '</span></div>'
+        '<span class="mini" style="color:var(--acento);font-weight:800">' + '●'.repeat(c.nivel) + '○'.repeat(5 - c.nivel) + '</span></div>'
       ).join('') +
-      '<p class="mini dim" style="margin-top:6px">Contrato: ' + Math.max(0, p.contrato.anios) + ' año(s) · ' + U.money(p.contrato.sueldo) + '/año en ' + club.n + '</p>' +
       '</div>'
     );
   }
@@ -1056,7 +1233,7 @@
           '<div class="c-icono">' + (tiene ? c.icon : '❔') + '</div>' +
           '<div class="c-nombre">' + (tiene ? c.n : '¿?') + '</div>' +
           '<div class="c-rareza">' + nombreRareza(c.rareza) + '</div>' +
-          (tiene && c.perk ? '<div class="mini" style="font-size:9.5px;color:var(--verde);font-weight:700">' + c.perk.d + '</div>' : '') +
+          (tiene && c.perk ? '<div class="mini" style="font-size:9.5px;color:var(--acento);font-weight:700">' + c.perk.d + '</div>' : '') +
           '</div>';
       }).join('') +
       '</div>'

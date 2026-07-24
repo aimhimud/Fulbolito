@@ -52,12 +52,23 @@
     };
     generarConexiones(p);
 
+    p.ganado = 0;
+
+    // archirrival de toda la carrera: mismo puesto, otro club del Ascenso
+    const clubRival = U.pick(DATA.LIGAS.argB.clubes.filter(c => c.id !== club.id));
+    const rival = {
+      nombre: DATA.nombreJugador(),
+      clubId: clubRival.id,
+      total: 0, temp: 0
+    };
+    rival.apellido = rival.nombre.split(' ')[1];
+
     G = {
       modo: cfg.modo || 'libre', seedDia: cfg.modo === 'dia' ? U.todayKey() : null,
-      anio: 2026, p,
+      anio: 2026, p, rival,
       beats: [], beatIdx: 0,
       historia: [], clasificacion: { copaInt: null },
-      eventosVistos: [], doradasVistas: [],
+      eventosVistos: [], doradasVistas: [], mejorasVistas: [], eleccionesVistas: [],
       tiendaDorada: [], dtNombre: DATA.nombreDT(),
       fin: false
     };
@@ -162,6 +173,8 @@
     G.temporada = t;
 
     // --- beats ---
+    t.subidas = {};
+
     const B = [];
     if (p.temporadaN === 1) B.push({ t: 'debut' });
     B.push({ t: 'pretemporada' });
@@ -174,12 +187,15 @@
     if (club.rival && DATA.club(club.rival)) {
       beatsMedios.splice(U.ri(1, beatsMedios.length), 0, { t: 'partido', kind: 'clasico', rivalId: club.rival });
     }
-    // eventos (2-3 por temporada + chance dorada)
-    const nEventos = U.ri(2, 3);
+    // elecciones con efecto visible (el corazón del juego: elegís y sumás)
+    const nElecciones = U.ri(2, 3);
+    for (let i = 0; i < nElecciones; i++) beatsMedios.splice(U.ri(0, beatsMedios.length), 0, { t: 'eleccion' });
+    // eventos narrativos (con riesgo oculto)
+    const nEventos = 2;
     for (let i = 0; i < nEventos; i++) beatsMedios.splice(U.ri(0, beatsMedios.length), 0, { t: 'evento' });
     if (p.temporadaN >= 2 && U.chance(0.22)) beatsMedios.splice(U.ri(0, beatsMedios.length), 0, { t: 'evento', dorada: true });
     // entrevista general
-    if (U.chance(0.8)) beatsMedios.splice(U.ri(1, beatsMedios.length), 0, { t: 'entrevista', ctx: 'general' });
+    if (U.chance(0.7)) beatsMedios.splice(U.ri(1, beatsMedios.length), 0, { t: 'entrevista', ctx: 'general' });
 
     B.push(...beatsMedios);
 
@@ -227,13 +243,18 @@
     if (fx.forma) { p.forma = U.clamp(p.forma + fx.forma, 0, 100); add('Forma', fx.forma); }
     if (fx.fama) { p.fama = U.clamp(p.fama + fx.fama, 0, 100); add('Fama', fx.fama); }
     if (fx.quimica) { p.quimica = U.clamp(p.quimica + fx.quimica, 0, 100); add('Química', fx.quimica); }
-    if (fx.dinero) { p.dinero = Math.max(0, p.dinero + fx.dinero); add('Dinero', fx.dinero, 'money'); }
+    if (fx.dinero) {
+      p.dinero = Math.max(0, p.dinero + fx.dinero);
+      if (fx.dinero > 0) p.ganado = (p.ganado || 0) + fx.dinero;
+      add('Dinero', fx.dinero, 'money');
+    }
     if (fx.rel) Object.keys(fx.rel).forEach(k => {
       p.rel[k] = U.clamp((p.rel[k] || 0) + fx.rel[k], -100, 100);
       add({ dt: 'DT', vestuario: 'Vestuario', hinchada: 'Hinchada', prensa: 'Prensa', familia: 'Familia' }[k] || k, fx.rel[k]);
     });
     if (fx.attr) Object.keys(fx.attr).forEach(k => {
       p.attr[k] = U.clamp(p.attr[k] + fx.attr[k], 20, 99);
+      if (fx.attr[k] > 0 && G.temporada && G.temporada.subidas) G.temporada.subidas[k] = true;
       add(nombreAttr(k), fx.attr[k]);
     });
     if (fx.lesion) { p.lesion = Math.max(p.lesion, fx.lesion); cambios.push({ label: 'Lesión', delta: -fx.lesion, fmt: 'semanas' }); }
@@ -267,7 +288,15 @@
   }
 
   function nombreAttr(k) {
-    return { rit: 'Ritmo', tir: G.p.pos === 'ARQ' ? 'Saque' : 'Tiro', pas: 'Pase', reg: 'Regate', def: G.p.pos === 'ARQ' ? 'Atajadas' : 'Defensa', fis: 'Físico' }[k] || k;
+    const arq = G && G.p && G.p.pos === 'ARQ';
+    return {
+      rit: 'Velocidad',
+      tir: arq ? 'Saque' : 'Definición',
+      pas: 'Visión',
+      reg: 'Gambeta',
+      def: arq ? 'Reflejos' : 'Defensa',
+      fis: 'Potencia'
+    }[k] || k;
   }
 
   // ---------------- EVENTOS / ENTREVISTAS ----------------
@@ -302,6 +331,133 @@
     const pool = CONTENT.ENTREVISTAS.filter(e => e.ctx === ctx);
     if (!pool.length) return null;
     return U.pick(pool);
+  }
+
+  // ---------------- EL DADO (mejoras de pretemporada) ----------------
+
+  function tirarDado(beat) {
+    if (beat.mejoras) return beat.mejoras;
+    const p = G.p;
+    const filtro = m => {
+      if (G.mejorasVistas.includes(m.id)) return false;
+      try { return !m.cond || m.cond(p); } catch (e) { return false; }
+    };
+    let pool = CONTENT.MEJORAS.filter(m => !m.dorada).filter(filtro);
+    if (pool.length < 3) { G.mejorasVistas = []; pool = CONTENT.MEJORAS.filter(m => !m.dorada).filter(filtro); }
+    const elegidas = U.shuffle(pool).slice(0, 3);
+    // chance de que el dado traiga una dorada
+    if (U.chance(0.14)) {
+      const doradas = CONTENT.MEJORAS.filter(m => m.dorada).filter(filtro);
+      if (doradas.length) elegidas[0] = U.pick(doradas);
+    }
+    beat.mejoras = elegidas.map(m => m.id);
+    guardar();
+    return beat.mejoras;
+  }
+
+  function elegirMejora(beat, id) {
+    const m = CONTENT.MEJORAS.find(x => x.id === id);
+    if (!m) return null;
+    G.mejorasVistas.push(id);
+    const cambios = aplicarFx(m.fx);
+    beat.hecho = true;
+    guardar();
+    return { m, cambios, cartas: checkCartas() };
+  }
+
+  function elegirEleccion() {
+    const p = G.p;
+    const filtro = e => {
+      if (G.eleccionesVistas.includes(e.id)) return false;
+      try { return !e.cond || e.cond(p); } catch (err) { return false; }
+    };
+    let pool = CONTENT.ELECCIONES.filter(filtro);
+    if (!pool.length) { G.eleccionesVistas = []; pool = CONTENT.ELECCIONES.filter(filtro); }
+    if (!pool.length) return null;
+    const e = U.pick(pool);
+    G.eleccionesVistas.push(e.id);
+    return e;
+  }
+
+  // ---------------- FASE DE CARRERA Y DUELO ----------------
+
+  function fase() {
+    const p = G.p;
+    if (p.edad >= 33) return { icon: '🌅', n: 'EL ÚLTIMO BAILE', d: 'Cada partido puede ser el último. Que valga.' };
+    const porLiga = {
+      argB: { icon: '🌱', n: 'EL SEMILLERO', d: 'El Ascenso no consagra ídolos. Ganate el salto.' },
+      argA: { icon: '⚡', n: 'EL SALTO', d: 'Primera te mira con lupa. Hacete un nombre.' },
+      sud:  { icon: '🌎', n: 'LA VIDRIERA', d: 'Sudamérica te aplaude. Europa te espía.' },
+      bra:  { icon: '🌎', n: 'LA VIDRIERA', d: 'Sudamérica te aplaude. Europa te espía.' },
+      eu2:  { icon: '✈️', n: 'LA CONQUISTA', d: 'Europa no regala nada. Demostrá que no sos un pasaporte más.' },
+      fra:  { icon: '✈️', n: 'LA CONQUISTA', d: 'Europa no regala nada. Demostrá que no sos un pasaporte más.' },
+      ale:  { icon: '✈️', n: 'LA CONQUISTA', d: 'Europa no regala nada. Demostrá que no sos un pasaporte más.' },
+      ita:  { icon: '✈️', n: 'LA CONQUISTA', d: 'Europa no regala nada. Demostrá que no sos un pasaporte más.' },
+      esp:  { icon: '👑', n: 'LA ÉLITE', d: 'Jugás donde juegan los mejores del planeta.' },
+      ing:  { icon: '👑', n: 'LA ÉLITE', d: 'Jugás donde juegan los mejores del planeta.' },
+      exo:  { icon: '🌇', n: 'LA GIRA DORADA', d: 'Que el show no pare.' }
+    };
+    return porLiga[p.ligaId] || porLiga.argA;
+  }
+
+  function duelo() {
+    const p = G.p;
+    const esArq = p.pos === 'ARQ';
+    const mio = esArq ? p.stats.vallas : p.stats.goles + p.stats.asist;
+    return {
+      mio, suyo: G.rival.total,
+      apellido: G.rival.apellido,
+      etiqueta: esArq ? 'VALLAS' : 'G+A',
+      gano: mio >= G.rival.total
+    };
+  }
+
+  function simRival() {
+    const p = G.p;
+    const t = G.temporada;
+    const esArq = p.pos === 'ARQ';
+    const mioTemp = esArq ? t.stats.vallas : t.stats.goles + t.stats.asist;
+    const base = Math.max(2, Math.round(mioTemp * (0.55 + U.r() * 0.8)));
+    G.rival.temp = base + U.ri(-1, 3);
+    G.rival.total += Math.max(0, G.rival.temp);
+    // el rival también progresa de club
+    if (U.chance(0.25)) {
+      const ligaR = U.pick(['argA', 'argA', 'sud', 'bra']);
+      G.rival.clubId = U.pick(DATA.LIGAS[ligaR].clubes).id;
+    }
+  }
+
+  // ---------------- CRÓNICA DE TEMPORADA ----------------
+
+  function cronica(resumen, rating) {
+    const p = G.p;
+    const esArq = p.pos === 'ARQ';
+    const club = DATA.club(resumen.clubId);
+    const f = fase();
+
+    let titular;
+    if (resumen.titulos.length) titular = U.pick(['AÑO DE VITRINA LLENA', 'GRITOS QUE HACEN HISTORIA', 'LA VUELTA OLÍMPICA TIENE DUEÑO']);
+    else if (rating >= 7.3) titular = U.pick(['LA ROMPIÓ TODA', 'NIVEL DE OTRO PLANETA', 'EL APELLIDO YA PESA']);
+    else if (rating >= 6.7) titular = U.pick(['PASO FIRME, CABEZA FRÍA', 'UN AÑO PARA CRECER', 'SE HACE DE ABAJO']);
+    else if (resumen.pj <= 8) titular = U.pick(['EL BANCO TAMBIÉN ENSEÑA', 'PACIENCIA DE PENSIÓN']);
+    else titular = U.pick(['BARRO, MICRO Y APRENDIZAJE', 'AÑO CUESTA ARRIBA', 'DE ESTO TAMBIÉN SE VUELVE']);
+
+    const bullets = [];
+    if (esArq) bullets.push('🧤 ' + resumen.atajadas + ' atajadas y ' + resumen.vallas + ' vallas invictas en ' + resumen.pj + ' partidos.');
+    else bullets.push('⚽ ' + resumen.goles + ' gol' + (resumen.goles === 1 ? '' : 'es') + ' y 🤝 ' + resumen.asist + ' asistencia' + (resumen.asist === 1 ? '' : 's') + ' en ' + resumen.pj + ' partidos.');
+    bullets.push('📊 ' + club.n + ' terminó ' + (resumen.posicion || '—') + '° en la liga.');
+    const d = duelo();
+    bullets.push('⚔️ Tu archirrival ' + G.rival.nombre + ' hizo ' + G.rival.temp + ' ' + (esArq ? 'vallas' : 'G+A') + ' esta temporada. En el duelo histórico vas ' + (d.gano ? 'arriba' : 'abajo') + ' ' + d.mio + '-' + d.suyo + '.');
+    resumen.titulos.forEach(tt => bullets.push('🏆 Campeón de ' + DATA.comp(tt).n + '. Eso ya no te lo saca nadie.'));
+    bullets.push(U.pick([
+      '🚌 Catorce horas de micro durmiendo contra la ventanilla. Bajaste hecho un signo de pregunta, pero entero.',
+      '🧉 El utilero te guardó la yerba buena toda la temporada. Esos aliados no se compran.',
+      '📻 Un relator te inventó un apodo nuevo. Todavía no sabés si te gusta.',
+      '🌧️ Jugaste un partido con tanta agua que los dos equipos terminaron del mismo color.',
+      '🐕 El perro del predio te siguió hasta la puerta todos los días. Cábala es cábala.'
+    ]));
+
+    return { titular, bullets, fase: f };
   }
 
   // ---------------- SIMULACIÓN DE BLOQUE ----------------
@@ -879,6 +1035,7 @@
       }
     });
     p.dinero = Math.max(0, p.dinero + ingreso);
+    if (ingreso > 0) p.ganado = (p.ganado || 0) + ingreso;
 
     // --- boosters de rendimiento por temporada ---
     if (p.compras.includes('entrenadorPersonal')) {
@@ -916,7 +1073,7 @@
       else if (t.posicion <= 6) G.clasificacion.copaInt = inter.baja;
     }
 
-    // resumen histórico
+    // resumen histórico + duelo con el archirrival + crónica
     const resumen = {
       anio: G.anio, clubId: p.clubId, ligaId: p.ligaId, edad: p.edad,
       pj: t.stats.pj, goles: t.stats.goles, asist: t.stats.asist,
@@ -925,6 +1082,8 @@
       posicion: t.posicion, titulos: t.titulos.slice()
     };
     G.historia.push(resumen);
+    simRival();
+    const laCronica = cronica(resumen, rating);
 
     // avance de tiempo
     p.edad++; p.temporadaN++; p.temporadaEnClub++;
@@ -941,7 +1100,7 @@
       p.ligaId = 'argA';
     }
 
-    const cierre = { resumen, lineas, ingreso, crecimiento, cartas: checkCartas(), retiroDisponible: p.edad >= 33, retiroForzoso: p.edad >= 40 };
+    const cierre = { resumen, lineas, ingreso, crecimiento, cronica: laCronica, cartas: checkCartas(), retiroDisponible: p.edad >= 33, retiroForzoso: p.edad >= 40 };
     G.temporada.cierre = cierre;
     guardar();
     return cierre;
@@ -1008,7 +1167,20 @@
   function guardar() { if (G) U.save('partida', G); }
   function cargar() {
     const g = U.load('partida', null);
-    if (g && !g.fin) { G = g; U.setSeed(null); return G; }
+    if (g && !g.fin) {
+      G = g; U.setSeed(null);
+      // parches para partidas guardadas con versiones anteriores
+      if (!G.rival) {
+        const clubRival = U.pick(DATA.LIGAS.argB.clubes.filter(c => c.id !== G.p.clubId));
+        G.rival = { nombre: DATA.nombreJugador(), clubId: clubRival.id, total: G.p.stats.goles, temp: 0 };
+        G.rival.apellido = G.rival.nombre.split(' ')[1];
+      }
+      if (!G.mejorasVistas) G.mejorasVistas = [];
+      if (!G.eleccionesVistas) G.eleccionesVistas = [];
+      if (G.p.ganado === undefined) G.p.ganado = G.p.dinero;
+      if (G.temporada && !G.temporada.subidas) G.temporada.subidas = {};
+      return G;
+    }
     return null;
   }
   function borrar() { U.del('partida'); G = null; }
@@ -1018,6 +1190,7 @@
     get G() { return G; },
     overall, beatActual, avanzar,
     elegirEvento, resolverOpcion, elegirEntrevista,
+    tirarDado, elegirMejora, elegirEleccion, fase, duelo,
     simBloque, prepararPartido, registrarMomento, terminarPartido,
     convocar, elegibleSeleccion, torneoInit, torneoRonda,
     calcularPremios, resolverGala,
