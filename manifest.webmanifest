@@ -1,0 +1,19 @@
+{
+  "name": "FULBOLITO · El Ídolo",
+  "short_name": "Fulbolito",
+  "description": "Hacé tu carrera del potrero a la gloria: decisiones, clásicos, minijuegos, Balón de Oro, Mundial y Copa América.",
+  "start_url": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B1F16",
+  "theme_color": "#0B1F16",
+  "lang": "es-AR",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='110' fill='%230B1F16'/%3E%3Ccircle cx='256' cy='256' r='150' fill='none' stroke='%23F2EFE4' stroke-width='22'/%3E%3Ccircle cx='256' cy='256' r='48' fill='%23F2EFE4'/%3E%3Cpath d='M256 106 v60 M256 346 v60 M106 256 h60 M346 256 h60' stroke='%23F2EFE4' stroke-width='22'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

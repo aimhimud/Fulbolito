@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0B1F16">
+  <meta name="description" content="FULBOLITO — El Ídolo. Hacé tu carrera del potrero a la gloria: decisiones, clásicos, minijuegos, Balón de Oro, Mundial y Copa América.">
+  <title>FULBOLITO · El Ídolo</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%230B1F16' stroke='%23F2EFE4' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='14' fill='%23F2EFE4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/fonts/fulbolito-fonts.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="hud" class="oculto">
+      <div class="hud-club" id="hud-club"></div>
+      <div class="hud-datos">
+        <span class="pill" id="hud-fecha"></span>
+        <span class="pill pill-plata" id="hud-dinero"></span>
+      </div>
+    </header>
+
+    <main id="screen" aria-live="polite"></main>
+
+    <nav id="tabs" class="oculto" aria-label="Secciones">
+      <button data-tab="carrera"><span class="t-ico">▶</span>Carrera</button>
+      <button data-tab="perfil"><span class="t-ico">◉</span>Perfil</button>
+      <button data-tab="palmares"><span class="t-ico">★</span>Palmarés</button>
+      <button data-tab="tienda"><span class="t-ico">$</span>Tienda</button>
+      <button data-tab="cartas"><span class="t-ico">▦</span>Cartas</button>
+    </nav>
+
+    <div id="toasts"></div>
+    <canvas id="confetti"></canvas>
+  </div>
+
+  <script src="js/util.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/content.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/minigames.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
