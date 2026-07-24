@@ -136,7 +136,7 @@
     {
       id: 'documental', icon: '🎬', t: 'Documental sobre tu vida',
       d: 'Una productora quiere filmar tu historia: del potrero a Primera. Te siguen con cámaras seis meses.',
-      cond: p => p.fama >= 55, peso: 3,
+      cond: p => p.fama >= 55 && p.edad >= 24, peso: 3,
       ops: [
         { t: 'Aceptar', fx: { fama: 10, dinero: 250000 }, riesgo: { p: 0.3, fxMal: { rel: { vestuario: -8 }, moral: -4 }, resMal: 'Las cámaras en el vestuario cayeron pésimo. "Acá se viene a laburar", dijo el capitán.' }, res: 'El documental fue furor. Hasta tu abuela tiene escenas. La marca personal explota.' },
         { t: 'Rechazar', fx: { rel: { vestuario: 5 }, moral: 2 }, res: '"Mi historia la escribo en la cancha." El plantel valora que no haya circo.' }
@@ -284,7 +284,7 @@
     {
       id: 'redes-sociales', icon: '📱', t: 'Community manager',
       d: 'Te ofrecen profesionalizar tus redes: contenido diario, sponsors, "marca personal". A cambio de tu tiempo libre.',
-      cond: p => p.fama >= 40, peso: 3,
+      cond: p => p.fama >= 40 && p.edad >= 20, peso: 3,
       ops: [
         { t: 'Armar el equipo de contenido', fx: { fama: 8, dinero: 100000, forma: -3 }, res: 'Tu Instagram triplicó seguidores. A veces extrañás sacar fotos borrosas del mate.' },
         { t: 'Redes caseras como siempre', fx: { rel: { hinchada: 4 }, moral: 3 }, res: 'Tus stories del asado familiar tienen más alma que cualquier campaña. La gente lo nota.' }
@@ -330,13 +330,106 @@
     {
       id: 'numero-10', icon: '🔟', t: 'La camiseta número 10',
       d: 'Se liberó la 10 del club. El DT dice que es tuya si la querés. Es LA camiseta: la que usaron los ídolos.',
-      cond: p => p.pos !== 'ARQ' && p.pos !== 'DEF' && p.fama >= 45 && p.dorsal !== 10, peso: 3,
+      cond: p => p.pos !== 'ARQ' && p.pos !== 'DEF' && p.fama >= 45 && p.dorsal !== 10 && p.edad >= 21, peso: 3,
       ops: [
         { t: 'Ponerte la 10', fx: { flag: 'dorsal10', fama: 6, moral: 5 }, riesgo: { p: 0.3, fxMal: { forma: -6, rel: { prensa: -5 } }, resMal: 'Los primeros meses la 10 pesó como una mochila de cemento. "No está a la altura", titulan.' }, res: 'La 10 en tu espalda y el estadio coreando tu nombre. Naciste para esto.' },
         { t: 'Seguir con tu número', fx: { moral: 3 }, res: 'Tu número, tu historia. Las camisetas pesadas se ganan, no se piden.' }
       ]
     }
   ];
+
+  // ---------------- EVENTOS POR ETAPA DE CARRERA ----------------
+  const ETAPA_EVENTOS = [
+    // --- pibe (16-19) ---
+    {
+      id: 'pension', icon: '🛏️', t: 'La pensión de noche',
+      d: 'Las luces se apagan a las once. Escuchás a un compañerito llorar bajito: extraña. Vos también, aunque no lo digas.',
+      cond: p => p.edad <= 18, peso: 6,
+      ops: [
+        { t: 'Hablarle hasta que se duerma', fx: { rel: { vestuario: 8 }, moral: 3, quimica: 3 }, res: 'Le contaste de tu barrio, él del suyo. Diez años después van a ser padrinos de los hijos del otro.' },
+        { t: 'Llamar a tu vieja vos también', fx: { rel: { familia: 8 }, moral: 6 }, res: '"¿Comiste bien?" Sí, má. "¿Estás abrigado?" Sí, má. Cortaste con los ojos mojados y el corazón lleno.' },
+        { t: 'Taparte la cabeza con la almohada', fx: { forma: 2, moral: -3 }, res: 'Mañana hay que entrenar. El profesionalismo a veces es frío como una pensión en julio.' }
+      ]
+    },
+    {
+      id: 'colegio', icon: '📚', t: 'El secundario a medio terminar',
+      d: 'Entre dobles turnos y viajes te quedaron materias colgadas. Tu vieja quiere el título. El club quiere goles.',
+      cond: p => p.edad <= 18, peso: 5,
+      ops: [
+        { t: 'Terminar de noche, cueste lo que cueste', fx: { attr: { pas: 1 }, rel: { familia: 10 }, forma: -3 }, res: 'Un año de bostezos dobles. El día que mostraste el título, tu vieja lloró más que en tu debut.' },
+        { t: 'Dejarlo para después', fx: { forma: 3, rel: { familia: -8 } }, res: '"Después" en el fútbol es una palabra peligrosa. Tu vieja no dijo nada, que es la peor manera de decir todo.' }
+      ]
+    },
+    {
+      id: 'primer-sueldo', icon: '💸', t: 'El primer sueldo de verdad',
+      d: p => 'Cobraste tu primer sueldo profesional entero. No es fortuna, pero es TUYO. Lo mirás en la app del banco como si fuera un cuadro.',
+      cond: p => p.edad <= 19 && p.temporadaN <= 2, peso: 6,
+      ops: [
+        { t: 'Dárselo entero a tu vieja', fx: { rel: { familia: 12 }, moral: 8 }, res: 'Se lo dejaste abajo del azucarero, como hacía ella con vos. Te lo quiso devolver. Perdió.' },
+        { t: 'Botines nuevos y gimnasio', fx: { attr: { fis: 1 }, dinero: -8000 }, res: 'Invertiste en la herramienta: tu cuerpo. Decisión de profesional.' },
+        { t: 'Guardarlo hasta el último peso', fx: { moral: 3 }, res: 'El pibe austero. Los compañeros te cargan; tu contador imaginario te aplaude.' }
+      ]
+    },
+    {
+      id: 'pibes-barrio', icon: '🍻', t: 'Los pibes del barrio',
+      d: 'Sábado a la noche. El grupo del barrio explota: previa en lo de siempre. Vos jugás el domingo a las 15.',
+      cond: p => p.edad <= 20, peso: 5,
+      ops: [
+        { t: 'Ir un rato, tomar gaseosa', fx: { moral: 6, rel: { hinchada: 3 } }, res: 'Te fuiste a la una, sobrio y feliz. "Este llega", dijo el más grande del grupo cuando saliste.' },
+        { t: 'No ir: sos profesional ahora', fx: { forma: 4, moral: -3 }, res: 'Viste las historias desde la cama. Crecer también es esto: elegir lo que duele.' },
+        { t: 'Quedarte hasta cualquier hora', sub: 'Riesgo', fx: { moral: 8 }, riesgo: { p: 0.5, fxMal: { forma: -10, rel: { dt: -8 } }, resMal: 'El domingo fuiste un fantasma con camiseta. El DT no dijo nada. Lo dijo el banco de suplentes.' }, res: 'Zafaste de milagro y hasta metiste un gol. Los dioses del potrero te guiñaron el ojo. Una vez.' }
+      ]
+    },
+    // --- veterano (30+) ---
+    {
+      id: 'mentor-pibe', icon: '🧭', t: 'El pibe que sos vos hace 15 años',
+      d: 'El DT te pide que apadrines a un juvenil que acaba de subir: mismo puesto, mismos ojos de miedo que tenías vos.',
+      cond: p => p.edad >= 30, peso: 5,
+      ops: [
+        { t: 'Tomarlo bajo el ala', efecto: 'legadoMentor', fx: { rel: { vestuario: 10, dt: 6 }, quimica: 5 }, res: 'Le enseñaste hasta cómo atarse los botines para que no se aflojen. El día que te retires, va a usar tu número.' },
+        { t: 'Que se haga solo, como vos', fx: { forma: 3 }, res: 'La vieja escuela. Aunque a veces te preguntás si alguien te hubiera ahorrado los golpes que te comiste de pibe.' }
+      ]
+    },
+    {
+      id: 'cuerpo-duele', icon: '🦴', t: 'El cuerpo pasa factura',
+      d: 'Martes a la mañana: las rodillas hacen un ruido nuevo. El profe te ofrece un "plan veterano": menos carga, más recuperación.',
+      cond: p => p.edad >= 32, peso: 6,
+      ops: [
+        { t: 'Aceptar el plan veterano', fx: { forma: 6, moral: 3 }, res: 'Entrenás menos y rendís más. La experiencia también es saber administrarse.' },
+        { t: 'Seguir a la par de los pibes', sub: 'Riesgo de lesión', fx: { rel: { vestuario: 6 }, moral: 4 }, riesgo: { p: 0.45, fxMal: { lesion: 5, moral: -8 }, resMal: 'El cuerpo dijo basta un miércoles cualquiera. Cinco semanas mirando fútbol por tele.' }, res: 'Les seguís ganando los piques a los de 20. Sos de otro planeta y el vestuario lo sabe.' }
+      ]
+    },
+    {
+      id: 'oferta-tv', icon: '📺', t: 'Silla en el panel',
+      d: 'Un canal deportivo te ofrece ser panelista los lunes: "la voz de la experiencia". Pagan bien y es pie para el retiro.',
+      cond: p => p.edad >= 33 && p.fama >= 45, peso: 4,
+      ops: [
+        { t: 'Aceptar: pensar en el después', fx: { dinero: 150000, rel: { prensa: 10 }, forma: -2 }, res: 'Tu primera frase al aire fue viral. Resulta que hablás mejor de lo que creías.' },
+        { t: 'Todavía no: sigo siendo jugador', fx: { forma: 4, moral: 3 }, res: '"Cuando cuelgue los botines hablamos." El canal respetó el código. La silla te espera.' }
+      ]
+    },
+    {
+      id: 'ultimo-plan', icon: '🌅', t: 'La pregunta del millón',
+      d: p => 'Tu representante te sienta con un café: "' + p.apodo + ', ¿cómo querés que termine esto? Tenemos que planear tu final".',
+      cond: p => p.edad >= 34, peso: 5,
+      ops: [
+        { t: '"Jugando hasta que el cuerpo diga basta"', fx: { moral: 8, fama: 2 }, res: 'Romántico y guapo. El fútbol se va a tener que despedir de vos, no al revés.' },
+        { t: '"Preparame el retiro como se debe"', efecto: 'legadoMentor', fx: { moral: 4 }, res: 'Curso de DT, la despedida soñada, todo en marcha. Salir bien también es un arte.' }
+      ]
+    },
+    // --- forzado: te bajaron de la selección ---
+    {
+      id: 'ev-fuera-lista', icon: '📵', t: 'Afuera de la lista',
+      d: p => 'La lista de ' + ((DATA.nacion(p.nacion) || {}).n || 'tu selección') + ' salió hoy. La leíste tres veces. Tu nombre no está: sin minutos en tu club, el cuerpo técnico te bajó.',
+      cond: () => false, peso: 0,
+      ops: [
+        { t: 'Usarlo de nafta: doble turno', fx: { forma: 8, moral: -2 }, res: 'Imprimiste la lista y la pegaste en tu vestuario. Cada práctica es una respuesta.' },
+        { t: 'Descargarte en redes', sub: 'Puede escalar', fx: { fama: 3 }, riesgo: { p: 0.5, fxMal: { rel: { prensa: -10 }, moral: -6, fama: -2 }, resMal: 'Tu tuit fue tapa de todos los portales. "El despechado", te bautizaron. Semana horrible.' }, res: 'Tu descargo fue elegante y filoso a la vez. Hasta el cuerpo técnico lo leyó. Mensaje entregado.' },
+        { t: 'Llamar al DT de la selección', fx: { moral: 4 }, res: '"Necesito que juegues, pibe. Volvé a ser titular y volvés a la lista." Claro como el agua.' }
+      ]
+    }
+  ];
+  EVENTOS.push(...ETAPA_EVENTOS);
 
   // ---------------- DECISIONES DORADAS (raras, alto impacto) ----------------
   const DORADAS = [
@@ -458,6 +551,23 @@
         { t: '"Relación 10, son inventos"', tono: 'frio', fx: { rel: { dt: 6, prensa: -3 } }, res: 'Apagaste el incendio. El DT te lo agradece en privado con una palmada.' },
         { t: '"Los problemas se hablan adentro"', tono: 'sincero', fx: { rel: { dt: 3, vestuario: 4 } }, res: 'Ni negaste ni alimentaste. Código de vestuario respetado.' },
         { t: '"Pregúntenle a él"', tono: 'picante', fx: { rel: { dt: -8, prensa: 5 }, fama: 3 }, res: 'Uff. La respuesta generó tres días de programas enteros. El DT no te puso en el once siguiente.' }
+      ]
+    },
+    {
+      id: 'ent-general-pibe', ctx: 'general', cond: p => p.edad <= 19,
+      q: p => 'Sos el más pibe del plantel. ¿No te pesa compartir vestuario con los que tenías en el póster?',
+      ops: [
+        { t: '"Los miro y aprendo. Soy una esponja."', tono: 'humilde', fx: { rel: { vestuario: 7, dt: 4 } }, res: 'Los referentes leyeron la nota. Al otro día te invitaron a la mesa de los grandes.' },
+        { t: '"Póster no: yo vine a sacarles el puesto."', tono: 'picante', fx: { fama: 5, moral: 4, rel: { vestuario: -5 } }, res: 'Frase de crack o de atrevido, según a quién le preguntes en el vestuario.' }
+      ]
+    },
+    {
+      id: 'ent-general-veterano', ctx: 'general', cond: p => p.edad >= 33,
+      q: p => 'La pregunta que todos evitan: ¿cuánto más te queda en las canchas?',
+      ops: [
+        { t: '"Me queda lo que me pida la gente."', tono: 'emotivo', fx: { rel: { hinchada: 8 }, moral: 4 }, res: 'La tribuna respondió el domingo con tu nombre durante diez minutos. Ahí tenés tu respuesta.' },
+        { t: '"Mientras siga siendo el mejor de la práctica..."', tono: 'canchero', fx: { fama: 4, rel: { vestuario: 3 } }, res: 'Los pibes del plantel confirmaron en redes: "Es verdad, nos baila a todos". Leyenda viva.' },
+        { t: 'Esquivarla con elegancia', tono: 'frio', fx: { rel: { prensa: 3 } }, res: '"El fútbol avisa solo", dijiste. Titular de tapa igual. Con vos todo es titular.' }
       ]
     },
     {

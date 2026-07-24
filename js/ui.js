@@ -147,6 +147,10 @@
     if (f >= 45) return '<span class="dim">➡️ ESTABLE</span>';
     return '<span style="color:var(--rojo)">🔻 EN BAJA</span>';
   }
+  function rolChip(rol) {
+    const color = { estrella: 'var(--oro-1)', titular: 'var(--acento)', rotacion: 'var(--amarillo)', reserva: 'var(--rojo)' }[rol];
+    return '<span style="color:' + color + ';font-weight:800">' + Engine.rolNombre(rol) + '</span>';
+  }
 
   function heroHTML(modo) {
     const G = Engine.G;
@@ -163,8 +167,8 @@
       '<div class="media-ring" style="--forma:' + Math.round(p.forma) + '"><div><div class="hero-media">' + Engine.overall(p) + '</div><div class="hero-media-label">MEDIA</div></div></div>' +
       '<div class="hero-id">' +
       '<div class="hero-nombre">' + U.esc(p.apodo) + ' <span class="hero-dorsal">· LA ' + p.dorsal + '</span></div>' +
-      '<div class="hero-sub">' + club.n + ' · ' + G.anio + ' · ' + p.edad + ' AÑOS</div>' +
-      '<div class="hero-forma">FORMA: ' + formaLabel(p.forma) + '</div>' +
+      '<div class="hero-sub">' + club.n + (p.prestamo ? ' <span style="color:var(--amarillo)">(PRÉSTAMO)</span>' : '') + ' · ' + G.anio + ' · ' + p.edad + ' AÑOS</div>' +
+      '<div class="hero-forma">' + formaLabel(p.forma) + ' · <span style="color:var(--texto)">' + Engine.rolNombre(p.rol) + '</span></div>' +
       '</div>' +
       '<div class="hero-camiseta">' + camisetaSVG(club.c1, club.c2, 42) + '</div>' +
       '</div>';
@@ -659,13 +663,13 @@
         '<div class="fila" style="padding:6px 0"><span class="momento-num ' + (i < hechos ? 'momento-hecho' : '') + '">' + (i < hechos ? '✓' : (i + 1)) + '</span><span class="mini">' + m.desc + '</span></div>'
       ).join('') +
       '</div>' +
-      '<button class="btn foco" id="b-jugar" style="margin-top:14px">' + (hechos === 0 ? 'SALIR A LA CANCHA' : 'SIGUIENTE MOMENTO') + '</button>'
+      '<button class="btn foco" id="b-jugar" style="margin-top:14px">' + (hechos === 0 ? (beat.kind === 'debut' ? 'ENTRAR A LA CANCHA' : 'SALIR A LA CANCHA') : 'SIGUIENTE MOMENTO') + '</button>'
     );
     $('#b-jugar').onclick = async () => {
       $('#b-jugar').disabled = true;
       const i = prep.resueltos.length;
       const momento = prep.momentos[i];
-      const dif = difMinijuego(beat.kind === 'final' ? 0.18 : 0.05);
+      const dif = difMinijuego(beat.kind === 'final' ? 0.18 : (beat.kind === 'debut' ? -0.18 : 0.05));
       const res = await MG.play(momento.tipo, { dif, ctx: prep.compNombre, equipo: { c1: club.c1, c2: club.c2 } });
       Engine.registrarMomento(beat, res.score);
       if (prep.resueltos.length >= prep.momentos.length) {
@@ -714,9 +718,14 @@
   // ---- EVENTO (narrativo, con riesgo oculto) ----
   function rEvento(beat) {
     if (!beat.evId) {
-      const ev = Engine.elegirEvento(beat.dorada);
-      if (!ev) { continuar(); return; }
-      beat.evId = ev.id; Engine.guardar();
+      if (beat.evForzado) {
+        beat.evId = beat.evForzado;
+      } else {
+        const ev = Engine.elegirEvento(beat.dorada);
+        if (!ev) { continuar(); return; }
+        beat.evId = ev.id;
+      }
+      Engine.guardar();
     }
     const ev = (beat.dorada ? CONTENT.DORADAS : CONTENT.EVENTOS).find(e => e.id === beat.evId)
       || CONTENT.EVENTOS.find(e => e.id === beat.evId) || CONTENT.DORADAS.find(e => e.id === beat.evId);
@@ -955,9 +964,21 @@
     const p = Engine.G.p;
     const of = Engine.generarOfertas();
     const expira = p.contrato.anios <= 1;
-    const hayAlgo = of.ofertas.length || (of.renovacion && expira);
+    const hayAlgo = of.ofertas.length || (of.renovacion && expira) || of.prestamo;
 
     function cerrarMercado() { beat.resuelto = true; Engine.guardar(); continuar(); }
+
+    if (of.enPrestamo) {
+      poner(
+        heroHTML('mini') +
+        '<div class="eyebrow" style="margin-bottom:4px">Mercado de pases</div>' +
+        '<h2 class="display" style="margin-bottom:12px">ESTÁS A PRÉSTAMO</h2>' +
+        '<div class="tarjeta"><p class="dim">Tu pase pertenece a ' + DATA.club(p.prestamo.padreId).n + '. Este año no se negocia: se juega. Volvé con rodaje y hacete un lugar.</p></div>' +
+        botonContinuar()
+      );
+      $('#b-cont').onclick = cerrarMercado;
+      return;
+    }
 
     if (!hayAlgo) {
       poner(
@@ -971,11 +992,15 @@
       return;
     }
 
+    const chipRol = o => '<span class="fx-chip' + (o.rolProy === 'reserva' ? ' malo' : '') + '">Serías: ' + Engine.rolNombre(o.rolProy || 'titular') + '</span>';
+
     poner(
       heroHTML('mini') +
       '<div class="eyebrow" style="margin-bottom:4px">Mercado de pases · ' + Engine.G.anio + '</div>' +
       '<h2 class="display" style="margin-bottom:4px">SUENA EL TELÉFONO</h2>' +
-      (expira ? '<p class="mini" style="color:var(--rojo);font-weight:800;margin-bottom:10px">⚠ TU CONTRATO VENCE: TENÉS QUE DECIDIR TU FUTURO.</p>' : '<p class="mini dim" style="margin-bottom:10px">Tenés contrato vigente. Podés escuchar ofertas o quedarte.</p>') +
+      (of.noTeRenuevan ? '<p class="mini" style="color:var(--rojo);font-weight:800;margin-bottom:10px">🧊 EL CLUB NO TE OFRECE RENOVACIÓN. ASÍ DE FRÍO ES ESTE NEGOCIO.</p>'
+        : expira ? '<p class="mini" style="color:var(--rojo);font-weight:800;margin-bottom:10px">⚠ TU CONTRATO VENCE: TENÉS QUE DECIDIR TU FUTURO.</p>'
+        : '<p class="mini dim" style="margin-bottom:10px">Tenés contrato vigente. Podés escuchar ofertas o quedarte.</p>') +
       '<div id="ofertas">' +
       of.ofertas.map((o, i) => {
         const c = DATA.club(o.clubId);
@@ -984,10 +1009,22 @@
           '<div class="fila">' + camisetaSVG(c.c1, c.c2, 40) +
           '<div style="flex:1;min-width:0"><b>' + c.n + '</b><div class="mini dim">' + l.bandera + ' ' + l.n + '</div></div>' +
           '<div style="text-align:right"><div style="font-weight:800;color:var(--amarillo)">' + U.money(o.sueldo) + '</div><div class="mini dim">por año · ' + o.anios + ' años</div></div></div>' +
+          '<div style="margin-top:8px">' + chipRol(o) + '</div>' +
           '<p class="mini dim" style="margin-top:8px">' + o.nota + '</p>' +
           '<button class="btn btn-mini" data-of="' + i + '" style="margin-top:10px">FICHAR</button>' +
           '</div>';
       }).join('') +
+      (of.prestamo ? (function () {
+        const c = DATA.club(of.prestamo.clubId);
+        const l = DATA.liga(of.prestamo.ligaId);
+        return '<div class="tarjeta" style="margin-top:10px;border-color:rgba(255,211,77,0.35)">' +
+          '<div class="fila">' + camisetaSVG(c.c1, c.c2, 40) +
+          '<div style="flex:1;min-width:0"><b>Préstamo a ' + c.n + '</b><div class="mini dim">' + l.bandera + ' ' + l.n + ' · 1 temporada</div></div></div>' +
+          '<div style="margin-top:8px"><span class="fx-chip">Serías: TITULAR</span><span class="fx-chip" style="margin-left:6px">+Minutos = +Desarrollo</span></div>' +
+          '<p class="mini dim" style="margin-top:8px">' + of.prestamo.nota + '</p>' +
+          '<button class="btn btn-mini" id="b-prestamo" style="margin-top:10px;background:var(--amarillo);color:#241a05">IR A PRÉSTAMO</button>' +
+          '</div>';
+      })() : '') +
       (of.renovacion && expira ? '<div class="tarjeta" style="margin-top:10px">' +
         '<div class="fila">' + camisetaSVG(DATA.club(p.clubId).c1, DATA.club(p.clubId).c2, 40) +
         '<div style="flex:1"><b>Renovar con ' + DATA.club(p.clubId).n + '</b><div class="mini dim">El club quiere que te quedes</div></div>' +
@@ -996,6 +1033,15 @@
       '</div>' +
       (!expira ? '<button class="btn btn-ghost" id="b-quedarse" style="margin-top:12px">QUEDARME COMO ESTOY</button>' : '')
     );
+
+    const bpr = $('#b-prestamo');
+    if (bpr) bpr.onclick = () => {
+      Engine.aceptarOferta(of.prestamo);
+      const c = DATA.club(of.prestamo.clubId);
+      hud();
+      toast('A préstamo en ' + c.n + ' por una temporada 🔄');
+      cerrarMercado();
+    };
 
     document.querySelectorAll('[data-of]').forEach(b => b.onclick = () => {
       const o = of.ofertas[+b.dataset.of];
@@ -1150,13 +1196,15 @@
       '<div class="mini dim">' + (p.capitan ? 'Ⓒ Capitán · ' : '') + (p.seleccionado ? '🌍 Seleccionado · ' : '') + 'Contrato: ' + Math.max(0, p.contrato.anios) + ' año(s) · ' + U.money(p.contrato.sueldo) + '/año</div>' +
       '</div></div></div>' +
 
+      (Engine.informeCantera(p) ? '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow" style="margin-bottom:6px">🔭 Lo que dicen los que saben</div><p class="mini dim">' + Engine.informeCantera(p) + '</p></div>' : '') +
+
       '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow rojo" style="margin-bottom:10px">⚔ El duelo de tu carrera</div>' +
       '<div class="vs">' +
       '<div class="vs-equipo"><span class="display-num" style="font-size:34px;color:' + (d.gano ? 'var(--acento)' : 'var(--texto)') + '">' + d.mio + '</span>' + U.esc(p.apodo) + '</div>' +
       '<div class="vs-x">' + d.etiqueta + '</div>' +
       '<div class="vs-equipo"><span class="display-num" style="font-size:34px;color:' + (!d.gano ? 'var(--rojo)' : 'var(--texto)') + '">' + d.suyo + '</span>' + U.esc(rival.nombre) + '</div>' +
       '</div>' +
-      '<p class="mini dim centrado" style="margin-top:10px">' + U.esc(rival.nombre) + ' juega hoy en ' + DATA.club(rival.clubId).n + '. El duelo es a carrera completa.</p>' +
+      '<p class="mini dim centrado" style="margin-top:10px">' + U.esc(rival.nombre) + ' juega hoy en ' + DATA.club(rival.clubId).n + '. ' + Engine.rivalEstado() + '</p>' +
       '</div>' +
 
       '<div class="tarjeta" style="margin-top:12px"><div class="eyebrow" style="margin-bottom:10px">Estado</div>' +

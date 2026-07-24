@@ -33,6 +33,10 @@
     const arq = DATA.ARQUETIPOS[cfg.arquetipo];
     Object.keys(arq.fx).forEach(k => { attr[k] = U.clamp(attr[k] + arq.fx[k], 20, 99); });
 
+    // potencial oculto: el techo de esta carrera (cada partida nace distinta)
+    let potencial = 74 + U.ri(0, 16);
+    if (U.chance(0.08)) potencial = 92 + U.ri(0, 5); // talento generacional
+
     const club = DATA.club(cfg.clubId);
     const p = {
       nombre: cfg.nombre, apodo: cfg.apodo, pos: cfg.pos, pie: cfg.pie,
@@ -42,6 +46,7 @@
       conexiones: [],
       clubId: club.id, ligaId: club.liga, clubOrigen: club.id,
       contrato: { anios: 2, sueldo: 25000 },
+      potencial, rol: 'reserva', prestamo: null,
       titular: false, capitan: false, seleccionado: false, lesion: 0,
       edad: 16, temporadaN: 1, temporadaEnClub: 0,
       compras: [], flags: [], cartas: [], sponsors: [],
@@ -54,11 +59,13 @@
 
     p.ganado = 0;
 
-    // archirrival de toda la carrera: mismo puesto, otro club del Ascenso
+    // archirrival de toda la carrera: mismo puesto, con vida y techo propios
     const clubRival = U.pick(DATA.LIGAS.argB.clubes.filter(c => c.id !== club.id));
     const rival = {
       nombre: DATA.nombreJugador(),
-      clubId: clubRival.id,
+      clubId: clubRival.id, ligaId: 'argB',
+      ovr: overallDe(attr, cfg.pos) + U.ri(-2, 4),
+      potencial: 74 + U.ri(0, 20),
       total: 0, temp: 0
     };
     rival.apellido = rival.nombre.split(' ')[1];
@@ -86,12 +93,64 @@
     }));
   }
 
+  function overallDe(attr, pos) {
+    const w = PESOS_OVR[pos];
+    let o = 0;
+    Object.keys(w).forEach(k => { o += attr[k] * w[k]; });
+    return Math.round(o);
+  }
   function overall(p) {
     p = p || G.p;
-    const w = PESOS_OVR[p.pos];
-    let o = 0;
-    Object.keys(w).forEach(k => { o += p.attr[k] * w[k]; });
-    return Math.round(o);
+    return overallDe(p.attr, p.pos);
+  }
+
+  // ---------------- ROL EN EL PLANTEL ----------------
+  // nivel medio del plantel donde jugás: cuanto mejor el club, más cuesta el puesto
+  function nivelEquipo(club, ligaId) {
+    const liga = DATA.liga(ligaId || club.liga);
+    return 47 + liga.nivel * 2.6 + club.prestigio * 2.1;
+  }
+
+  const ROLES = ['reserva', 'rotacion', 'titular', 'estrella'];
+  const ROL_NOMBRE = { reserva: 'RESERVA', rotacion: 'ROTACIÓN', titular: 'TITULAR', estrella: 'ESTRELLA' };
+  const ROL_APPS = { reserva: 0.18, rotacion: 0.5, titular: 0.87, estrella: 0.95 };
+
+  function rolObjetivo(p) {
+    const club = DATA.club(p.clubId);
+    const nivelPlantel = nivelEquipo(club, p.ligaId);
+    let dif = overall(p) - nivelPlantel + p.rel.dt / 12 + (p.forma - 55) / 18;
+    if (p.edad <= 17) dif -= 4;            // a los pibes les cuesta ganarse el lugar
+    if (p.edad >= 33) dif -= (p.edad - 32) * 1.2; // y a los veteranos, sostenerlo
+    if (p.capitan) dif += 2;
+    if (dif >= 6) return 'estrella';
+    if (dif >= 0) return 'titular';
+    if (dif >= -6) return 'rotacion';
+    return 'reserva';
+  }
+
+  function actualizarRol(p, notas) {
+    const objetivo = rolObjetivo(p);
+    const iAct = ROLES.indexOf(p.rol), iObj = ROLES.indexOf(objetivo);
+    if (iObj > iAct) {
+      p.rol = ROLES[iAct + 1];
+      if (notas) notas.push(p.rol === 'titular' ? '📌 El DT te confirmó en el once inicial. El puesto es tuyo... por ahora.'
+        : p.rol === 'estrella' ? '⭐ Ya no sos un titular más: el equipo juega para vos.'
+        : '📈 Empezaste a sumar minutos desde el banco.');
+    } else if (iObj < iAct) {
+      p.rol = ROLES[iAct - 1];
+      if (notas) notas.push(p.rol === 'reserva' ? '📉 El DT te mandó a la reserva. A morder el freno y remarla.'
+        : '⚠️ Perdiste terreno en la consideración del DT.');
+    }
+    p.titular = p.rol === 'titular' || p.rol === 'estrella';
+  }
+
+  function informeCantera(p) {
+    p = p || G.p;
+    if (p.edad > 23) return null;
+    if (p.potencial >= 92) return 'Informe de cantera: «talento generacional, de los que salen cada 20 años».';
+    if (p.potencial >= 86) return 'Informe de cantera: «futuro crack, techo altísimo».';
+    if (p.potencial >= 79) return 'Informe de cantera: «buen proyecto, puede jugar en Primera tranquilo».';
+    return 'Informe de cantera: «jugador honesto; el techo lo pone el laburo».';
   }
 
   // ---------------- FUERZAS ----------------
@@ -107,7 +166,8 @@
     let f = fuerzaClub(club, p.ligaId);
     // en ligas chicas, una figura arrastra al equipo mucho más
     const peso = 0.22 + (10 - liga.nivel) * 0.055;
-    f += (overall(p) - 65) * peso * (p.titular ? 1 : 0.4);
+    const factorRol = { reserva: 0.15, rotacion: 0.5, titular: 1, estrella: 1.15 }[p.rol] || 0.5;
+    f += (overall(p) - 65) * peso * factorRol;
     f += (p.quimica - 50) * 0.08;
     return f;
   }
@@ -204,9 +264,16 @@
     // final internacional
     if (t.interRun === 'final') B.push({ t: 'partido', kind: 'final', comp: t.interComp });
 
-    // selección
+    // debut: tus primeros minutos son un momento aparte (justo tras la pretemporada)
+    if (p.temporadaN === 1) B.splice(2, 0, { t: 'partido', kind: 'debut' });
+
+    // selección: entrar cuesta, quedarse cuesta más
     const torneo = torneoDelAnio(G.anio);
     if (!p.seleccionado && elegibleSeleccion()) B.push({ t: 'convocatoria' });
+    else if (p.seleccionado && (p.rol === 'reserva' || (p.rol === 'rotacion' && U.chance(0.5)))) {
+      p.seleccionado = false;
+      B.splice(1, 0, { t: 'evento', evForzado: 'ev-fuera-lista' });
+    }
     if (p.seleccionado && torneo) B.push({ t: 'torneo', comp: torneo });
 
     // gala/premios + mercado + cierre
@@ -228,7 +295,11 @@
     const p = G.p;
     const nac = DATA.nacion(p.nacion);
     const bar = 42 + (nac ? nac.fuerza * 3.2 : 20);
-    return p.fama >= bar * 0.9 && overall(p) >= 60 + (nac ? nac.fuerza * 1.6 : 10);
+    // para la selección hay que estar JUGANDO, y en un nivel serio
+    return p.fama >= bar * 0.9
+      && overall(p) >= 60 + (nac ? nac.fuerza * 1.6 : 10)
+      && (p.rol === 'titular' || p.rol === 'estrella')
+      && DATA.liga(p.ligaId).nivel >= 3;
   }
 
   // ---------------- FX ----------------
@@ -285,6 +356,7 @@
     if (nombre === 'sponsorBotines') { p.sponsors.push({ n: 'Botines', monto: Math.round(50000 + p.fama * 4000) }); p.attr.reg = U.clamp(p.attr.reg - 1, 20, 99); }
     if (nombre === 'rebajaSueldo') p.contrato.sueldo = Math.round(p.contrato.sueldo * 0.8);
     if (nombre === 'rebajaSueldo10') p.contrato.sueldo = Math.round(p.contrato.sueldo * 0.9);
+    if (nombre === 'legadoMentor') p.leyendaExtra += 25;
   }
 
   function nombreAttr(k) {
@@ -328,7 +400,11 @@
   }
 
   function elegirEntrevista(ctx) {
-    const pool = CONTENT.ENTREVISTAS.filter(e => e.ctx === ctx);
+    const p = G.p;
+    const pool = CONTENT.ENTREVISTAS.filter(e => {
+      if (e.ctx !== ctx) return false;
+      try { return !e.cond || e.cond(p); } catch (err) { return false; }
+    });
     if (!pool.length) return null;
     return U.pick(pool);
   }
@@ -412,19 +488,42 @@
     };
   }
 
+  function rivalEstado() {
+    const d = G.rival.ovr - overall(G.p);
+    if (d >= 5) return 'Hoy está un escalón arriba tuyo. Duele admitirlo.';
+    if (d >= -4) return 'Están palo a palo. Cada temporada cuenta.';
+    return 'Le sacaste ventaja clara. Que no se te suba a la cabeza.';
+  }
+
   function simRival() {
     const p = G.p;
-    const t = G.temporada;
+    const r = G.rival;
     const esArq = p.pos === 'ARQ';
-    const mioTemp = esArq ? t.stats.vallas : t.stats.goles + t.stats.asist;
-    const base = Math.max(2, Math.round(mioTemp * (0.55 + U.r() * 0.8)));
-    G.rival.temp = base + U.ri(-1, 3);
-    G.rival.total += Math.max(0, G.rival.temp);
-    // el rival también progresa de club
-    if (U.chance(0.25)) {
-      const ligaR = U.pick(['argA', 'argA', 'sud', 'bra']);
-      G.rival.clubId = U.pick(DATA.LIGAS[ligaR].clubes).id;
+
+    // el rival crece (o no) con su propia curva y su propio techo
+    let crece;
+    if (p.edad <= 20) crece = U.ri(2, 4); else if (p.edad <= 24) crece = U.ri(1, 3);
+    else if (p.edad <= 28) crece = U.ri(0, 2); else if (p.edad <= 31) crece = U.ri(0, 1); else crece = -U.ri(1, 2);
+    if (r.ovr >= r.potencial) crece = Math.min(crece, 0);
+    if (U.chance(0.12)) crece -= 2; // lesión grave, año perdido
+    r.ovr = U.clamp(r.ovr + crece, 45, 97);
+
+    // su club sigue a su nivel
+    const ligaR = r.ovr >= 84 ? U.pick(['esp', 'ing', 'ita']) : r.ovr >= 78 ? U.pick(['fra', 'ale', 'eu2', 'bra'])
+      : r.ovr >= 72 ? U.pick(['argA', 'bra', 'sud']) : r.ovr >= 66 ? 'argA' : 'argB';
+    if (ligaR !== r.ligaId && U.chance(0.6)) {
+      r.ligaId = ligaR;
+      r.clubId = U.pickW(DATA.LIGAS[ligaR].clubes, c => c.prestigio).id;
     }
+
+    // su producción sale de su nivel real y de su puesto (juega en el tuyo)
+    const nivelLigaR = DATA.liga(r.ligaId).nivel;
+    const rend = U.clamp((r.ovr - 46 - nivelLigaR * 1.6) / 55, 0.05, 1);
+    const factorPos = { DEL: 1, EXT: 0.8, MED: 0.6, DEF: 0.24, ARQ: 1 }[p.pos] || 1;
+    r.temp = esArq
+      ? Math.max(0, Math.round(5 + rend * 13 + U.ri(-3, 3)))
+      : Math.max(0, Math.round((3 + rend * 26 + U.ri(-4, 5)) * factorPos));
+    r.total += r.temp;
   }
 
   // ---------------- CRÓNICA DE TEMPORADA ----------------
@@ -472,19 +571,17 @@
     let g = 0, e = 0, pd = 0; // ganados empatados perdidos del equipo
     const notas = [];
 
-    // chance de ganarse la titularidad
-    if (!p.titular) {
-      const pTit = U.clamp((ovr - 55) * 0.03 + p.forma / 250 + (p.rel.dt / 400), 0.05, 0.85);
-      if (U.chance(pTit)) { p.titular = true; notas.push('El DT te confirmó como titular. El puesto es tuyo.'); }
-    }
+    // el rol se pelea tramo a tramo
+    actualizarRol(p, notas);
 
     const fuerza = fuerzaEquipoJugador();
     const nivelLiga = DATA.liga(p.ligaId).nivel;
+    const pApps = ROL_APPS[p.rol] || 0.4;
 
     for (let i = 0; i < nPartidos; i++) {
       // lesión consume semanas
       if (p.lesion > 0) { p.lesion -= 1; continue; }
-      const juega = p.titular ? U.chance(0.94) : U.chance(0.38);
+      const juega = U.chance(pApps);
       // resultado del equipo
       const rivalF = nivelLiga * 6 + U.ri(1, 5) * 8;
       const dif = (fuerza - rivalF) / 30;
@@ -503,9 +600,9 @@
       if (p.pos === 'ARQ') {
         const at = U.ri(1, 4) + (rend > 0.65 ? 2 : 0);
         atajadas += at;
-        if (U.chance(0.18 + rend * 0.3)) vallas++;
+        if (U.chance(0.2 + rend * 0.32)) vallas++;
       } else {
-        const tasaGol = { DEL: 0.5, EXT: 0.32, MED: 0.2, DEF: 0.06 }[p.pos];
+        const tasaGol = { DEL: 0.55, EXT: 0.34, MED: 0.2, DEF: 0.06 }[p.pos];
         const tasaAsi = { DEL: 0.17, EXT: 0.32, MED: 0.36, DEF: 0.09 }[p.pos];
         const bonusConex = p.conexiones.reduce((s, c) => s + c.nivel, 0) * 0.011;
         if (U.chance(U.clamp(tasaGol * (0.25 + rend), 0.02, 0.75))) goles += U.chance(0.1 + rend * 0.08) ? 2 : 1;
@@ -584,7 +681,12 @@
     if (beat.prep) return beat.prep;
     const p = G.p;
     let rival, compNombre, contexto;
-    if (beat.kind === 'clasico') {
+    if (beat.kind === 'debut') {
+      const liga = DATA.liga(p.ligaId);
+      rival = U.pick(liga.clubes.filter(c => c.id !== p.clubId));
+      compNombre = 'TU DEBUT';
+      contexto = 'Minuto 74. El DT se da vuelta y te mira: "Entrá vos, pibe". Las piernas tiemblan. El barrio entero está escuchando la radio.';
+    } else if (beat.kind === 'clasico') {
       rival = DATA.club(beat.rivalId);
       compNombre = 'El Clásico';
       contexto = 'La semana del clásico no se vive: se sobrevive. La ciudad está partida en dos.';
@@ -604,7 +706,7 @@
       contexto = 'Partido de esos que marcan una temporada.';
     }
 
-    const momentos = momentosPorPosicion(p.pos, beat.kind === 'final' ? 2 : 2);
+    const momentos = momentosPorPosicion(p.pos, beat.kind === 'debut' ? 1 : 2);
     beat.prep = { rivalId: rival.id, rivalNombre: rival.n, compNombre, contexto, momentos, resueltos: [], resultado: null };
     guardar();
     return beat.prep;
@@ -697,6 +799,12 @@
         fx.moral = -10; fx.rel.hinchada = -4;
         titular2 = 'Subcampeón de ' + comp.n + '. La medalla plateada pesa una tonelada.';
       }
+    } else if (beat.kind === 'debut') {
+      const brillo = media >= 0.6;
+      fx.moral = brillo ? 10 : 4; fx.fama = brillo ? 4 : 1; fx.rel.dt = brillo ? 8 : 3; fx.rel.familia = 6;
+      titular2 = brillo
+        ? (p.pos === 'ARQ' ? '¡DEBUT CON MANOS DE ACERO! El pibe del que todos van a hablar.' : '¡DEBUT SOÑADO! Tocaste tu primera pelota y el estadio entendió todo.')
+        : 'Debutaste con más nervios que fútbol. Pero debutaste: nadie te borra más este día.';
     } else {
       fx.moral = gano ? 5 : -4;
       titular2 = gano ? 'Triunfo clave con tu sello.' : 'Derrota que duele en la tabla.';
@@ -812,7 +920,7 @@
       }
     }
     // goleador: hace falta una temporada enorme
-    const esGoleador = p.pos !== 'ARQ' && t.stats.goles >= (p.ligaId === 'argB' ? 19 : 22) + U.ri(0, 7);
+    const esGoleador = p.pos !== 'ARQ' && t.stats.goles >= (p.ligaId === 'argB' ? 15 : 17) + U.ri(0, 5);
     if (esGoleador) {
       p.premios.push({ comp: 'goleadorLiga', anio: G.anio });
       premios.push({ tipo: 'premio', comp: 'goleadorLiga', txt: '🎖️ Goleador del torneo con ' + t.stats.goles + ' gritos.' });
@@ -823,7 +931,7 @@
       premios.push({ tipo: 'premio', comp: 'mvpLiga', txt: '🏅 Elegido Jugador del Año de la liga.' });
     }
     // guante de oro
-    if (p.pos === 'ARQ' && t.stats.vallas >= 17) {
+    if (p.pos === 'ARQ' && t.stats.vallas >= 15 + U.ri(0, 3)) {
       p.premios.push({ comp: 'guanteOro', anio: G.anio });
       premios.push({ tipo: 'premio', comp: 'guanteOro', txt: '🧤 Guante de Oro: el arquero menos vencido.' });
     }
@@ -862,45 +970,113 @@
   function generarOfertas() {
     if (G.temporada.ofertas) return G.temporada.ofertas;
     const p = G.p;
+    const t = G.temporada;
     const ovr = overall(p);
+    const rating = t.stats.ratingN ? t.stats.ratingSum / t.stats.ratingN : 6;
     const ofertas = [];
     const idxActual = DATA.ESCALERA.indexOf(p.ligaId);
 
+    // a préstamo no se negocia: el pase es del club dueño
+    if (p.prestamo) {
+      G.temporada.ofertas = { ofertas: [], renovacion: null, enPrestamo: true };
+      guardar();
+      return G.temporada.ofertas;
+    }
+
+    // qué tan deseado estás: nivel + fama + edad + rol + temporada que hiciste
+    let atractivo = (ovr - 58) + p.fama * 0.45;
+    atractivo += { reserva: -10, rotacion: -3, titular: 4, estrella: 10 }[p.rol] || 0;
+    atractivo += (rating - 6.6) * 12;
+    if (p.edad > 29) atractivo -= (p.edad - 29) * 5;
+    if (p.edad <= 21 && p.potencial >= 84 && t.stats.pj >= 15) atractivo += 8; // las promesas cotizan
+
     let nOfertas = 0;
-    const atractivo = (ovr - 58) + p.fama * 0.5 - (p.edad > 30 ? (p.edad - 30) * 6 : 0);
-    if (atractivo > 10) nOfertas = 1;
-    if (atractivo > 30) nOfertas = 2;
+    if (atractivo > 12) nOfertas = 1;
+    if (atractivo > 32) nOfertas = 2;
     if (atractivo > 55) nOfertas = 3;
     if (p.compras.includes('agenteTop') && nOfertas > 0 && U.chance(0.6)) nOfertas++;
 
-    for (let i = 0; i < nOfertas; i++) {
-      let saltos = U.chance(0.55) ? 1 : (U.chance(0.5) ? 2 : 0);
-      if (p.edad >= 31 && U.chance(0.5)) {
-        // ligas destino al final de la carrera
-        const club = U.pick(DATA.LIGAS.exo.clubes);
-        ofertas.push(armarOferta(club, 'exo'));
-        continue;
+    // saltos grandes solo con temporadas grandes
+    const saltoMax = (rating >= 7.3 || t.titulos.length || p.premios.some(pr => pr.anio === G.anio - 0)) ? 2 : 1;
+
+    // qué ligas te compran, según tu momento
+    function ligasQueTeQuieren() {
+      const cand = [];
+      for (let d = 1; d <= saltoMax; d++) {
+        const idx = idxActual + d;
+        if (idx < DATA.ESCALERA.length) cand.push(DATA.ESCALERA[idx]);
       }
-      let destinoIdx = U.clamp(idxActual + saltos, 0, DATA.ESCALERA.length - 1);
-      if (destinoIdx === idxActual && idxActual < DATA.ESCALERA.length - 1) destinoIdx++;
-      const ligaId = DATA.ESCALERA[destinoIdx];
-      const pool = DATA.LIGAS[ligaId].clubes.filter(c => c.id !== p.clubId);
+      if (idxActual < DATA.ESCALERA.length - 1) cand.push(DATA.ESCALERA[Math.min(idxActual + 1, DATA.ESCALERA.length - 1)]);
+      // Portugal/Países Bajos cazan promesas sub-23
+      if (p.edad <= 23 && p.potencial >= 82 && ovr >= 68 && !['eu2', 'fra', 'ale', 'ita', 'esp', 'ing'].includes(p.ligaId)) cand.push('eu2', 'eu2');
+      // la élite solo compra hecho y en edad
+      const filtradas = cand.filter(l => {
+        const nivel = DATA.LIGAS[l].nivel;
+        if (nivel >= 9 && (ovr < 76 || p.edad > 29)) return false;
+        if (nivel >= 7 && nivel <= 8 && (ovr < 71 || p.edad > 31)) return false;
+        if (l === 'eu2' && p.edad > 27) return false;
+        return true;
+      });
+      // ligas destino: veteranos con nombre o figuras que quieren el último contrato
+      if ((p.edad >= 30 && p.fama >= 45) || (p.edad >= 28 && p.fama >= 75)) filtradas.push('exo', 'exo');
+      return filtradas.length ? filtradas : (idxActual < DATA.ESCALERA.length - 1 ? [DATA.ESCALERA[idxActual + 1]] : ['exo']);
+    }
+
+    const candidatas = ligasQueTeQuieren();
+    for (let i = 0; i < nOfertas; i++) {
+      const ligaId = U.pick(candidatas);
+      const pool = DATA.LIGAS[ligaId].clubes.filter(c => c.id !== p.clubId && !ofertas.some(o => o.clubId === c.id));
       if (!pool.length) continue;
       const club = U.pickW(pool, c => c.prestigio);
-      if (ofertas.some(o => o.clubId === club.id)) continue;
       ofertas.push(armarOferta(club, ligaId));
     }
 
-    // renovación
-    const renovacion = p.contrato.anios <= 1 ? {
-      clubId: p.clubId, ligaId: p.ligaId, renovacion: true,
-      sueldo: Math.round(p.contrato.sueldo * (1.1 + (ovr - 60) * 0.02 + (p.rel.dt > 30 ? 0.15 : 0))),
-      anios: U.ri(2, 3)
-    } : null;
+    // préstamo: pibe sin minutos en club grande → a jugar a otro lado
+    let prestamo = null;
+    if (p.edad <= 21 && (p.rol === 'reserva' || p.rol === 'rotacion') && DATA.club(p.clubId).prestigio >= 3 && p.ligaId !== 'argB') {
+      const destino = U.pick(DATA.LIGAS.argB.clubes.concat(DATA.LIGAS.argA.clubes.filter(c => c.prestigio <= 2)));
+      const ligaDest = destino.liga;
+      prestamo = {
+        clubId: destino.id, ligaId: ligaDest, prestamo: true,
+        sueldo: p.contrato.sueldo, anios: 1,
+        nota: '🔄 Préstamo por un año: minutos garantizados para explotar. Volvés con rodaje.'
+      };
+    }
 
-    G.temporada.ofertas = { ofertas, renovacion };
+    // renovación: si sos reserva y grande, capaz no te quieren
+    let renovacion = null;
+    if (p.contrato.anios <= 1) {
+      const teQuieren = !(p.rol === 'reserva' && p.edad >= 24 && U.chance(0.5));
+      if (teQuieren) {
+        renovacion = {
+          clubId: p.clubId, ligaId: p.ligaId, renovacion: true,
+          sueldo: Math.round(p.contrato.sueldo * (1.05 + (ovr - 60) * 0.02 + (p.rel.dt > 30 ? 0.15 : 0) + { estrella: 0.3, titular: 0.12, rotacion: 0, reserva: -0.25 }[p.rol])),
+          anios: U.ri(2, 3)
+        };
+        if (renovacion.sueldo < 15000) renovacion.sueldo = 15000;
+      } else if (!ofertas.length) {
+        // libre y sin ofertas: rescate desde abajo
+        const idx = Math.max(0, idxActual - 1);
+        const ligaR = DATA.ESCALERA[idx];
+        const club = U.pick(DATA.LIGAS[ligaR].clubes.filter(c => c.id !== p.clubId));
+        ofertas.push(Object.assign(armarOferta(club, ligaR), { nota: '🆘 El club no te renueva. Esto es lo que hay: tragar orgullo y volver a demostrar.' }));
+        ofertas[ofertas.length - 1].sueldo = Math.round(ofertas[ofertas.length - 1].sueldo * 0.6);
+      }
+    }
+
+    G.temporada.ofertas = { ofertas, renovacion, prestamo, noTeRenuevan: p.contrato.anios <= 1 && !renovacion };
     guardar();
     return G.temporada.ofertas;
+  }
+
+  function rolProyectado(clubId, ligaId) {
+    const p = G.p;
+    const club = DATA.club(clubId);
+    const dif = overall(p) - nivelEquipo(club, ligaId);
+    if (dif >= 6) return 'estrella';
+    if (dif >= 0) return 'titular';
+    if (dif >= -6) return 'rotacion';
+    return 'reserva';
   }
 
   function armarOferta(club, ligaId) {
@@ -909,9 +1085,10 @@
     const base = { 2: 60000, 3: 250000, 4: 400000, 5: 900000, 6: 2000000, 7: 3500000, 8: 5000000, 9: 8000000, 10: 10000000 }[nivel] || 100000;
     const mult = 0.6 + (overall(p) - 60) * 0.05 + p.fama * 0.012;
     let sueldo = Math.round(base * Math.max(0.4, mult) / 10000) * 10000;
-    if (ligaId === 'exo') sueldo = Math.round(sueldo * (club.liga === 'exo' ? 3 : 1));
+    if (ligaId === 'exo') sueldo = Math.round(sueldo * 3);
     return {
       clubId: club.id, ligaId, sueldo, anios: U.ri(2, 4),
+      rolProy: rolProyectado(club.id, ligaId),
       nota: notaOferta(club, ligaId)
     };
   }
@@ -919,10 +1096,13 @@
   function notaOferta(club, ligaId) {
     const nivel = DATA.LIGAS[ligaId].nivel;
     const p = G.p;
+    const rp = rolProyectado(club.id, ligaId);
     if (club.rival === p.clubId || DATA.club(p.clubId).rival === club.id) return '⚠️ ¡Es el archirrival! La hinchada no perdona estas cosas.';
+    if (rp === 'reserva') return 'Proyecto enorme… pero vas a arrancar desde atrás. Banco y paciencia.';
     if (nivel >= 9) return 'La élite mundial. Cada partido, una final. Cada error, una tapa.';
+    if (ligaId === 'eu2') return 'La puerta de entrada a Europa: acá se forman los que después venden a la élite.';
     if (nivel >= 7) return 'Una liga top de Europa. Vidriera gigante y frío en serio.';
-    if (nivel >= 5 && ['bra'].includes(ligaId)) return 'El gigante brasileño: estadios llenos y presión continental.';
+    if (ligaId === 'bra') return 'El gigante brasileño: estadios llenos y presión continental.';
     if (ligaId === 'exo') return 'Contrato millonario. Menos exigencia, más show.';
     if (nivel > DATA.liga(p.ligaId).nivel) return 'Un paso adelante en tu carrera. Más nivel, más presión.';
     return 'Un proyecto que te quiere como bandera.';
@@ -936,6 +1116,15 @@
     if (o.renovacion) {
       p.contrato = { anios: o.anios, sueldo: o.sueldo };
       aplicarFx({ moral: 4, rel: { hinchada: 5, dt: 4 } });
+    } else if (o.prestamo) {
+      p.prestamo = { padreId: p.clubId, padreLigaId: p.ligaId };
+      p.clubId = o.clubId; p.ligaId = o.ligaId;
+      p.quimica = 40;
+      p.rel.dt = 15; p.rel.vestuario = 10;
+      generarConexiones(p);
+      G.dtNombre = DATA.nombreDT();
+      G.clasificacion.copaInt = null;
+      aplicarFx({ moral: 4 });
     } else {
       transferir(o.clubId, o.ligaId, o.sueldo, o.anios);
       if (['esp', 'ing', 'ita', 'ale', 'fra', 'eu2'].includes(o.ligaId)) aplicarFlag('europa');
@@ -952,7 +1141,9 @@
     p.clubId = clubId; p.ligaId = ligaId;
     p.contrato = { anios, sueldo };
     p.quimica = 35; p.temporadaEnClub = -1; // se incrementa al cierre
-    p.titular = overall(p) >= 70 || U.chance(0.4);
+    p.prestamo = null;
+    p.rol = rolObjetivo(p) === 'estrella' ? 'titular' : rolObjetivo(p); // nadie llega y es estrella el día uno
+    p.titular = p.rol === 'titular' || p.rol === 'estrella';
     p.capitan = false;
     p.rel.dt = 10; p.rel.vestuario = 5; p.rel.hinchada = U.clamp(p.fama / 3, 5, 30);
     generarConexiones(p);
@@ -1045,24 +1236,44 @@
     if (p.compras.includes('analistaVideo')) p.attr.pas = U.clamp(p.attr.pas + 1, 20, 99);
     if (p.compras.includes('chefPersonal')) p.forma = U.clamp(p.forma + 2, 0, 100);
 
-    // --- progresión / declive ---
+    // --- progresión: crecés si JUGÁS, hasta donde te da el techo ---
     const crecimiento = [];
     let puntos;
     if (p.edad <= 20) puntos = 4; else if (p.edad <= 24) puntos = 3;
     else if (p.edad <= 28) puntos = 2; else if (p.edad <= 31) puntos = 1; else puntos = 0;
+    // los minutos son alimento: sin jugar no hay desarrollo
+    const factorMinutos = U.clamp(t.stats.pj / 26, 0.25, 1.2);
+    puntos = Math.round(puntos * factorMinutos);
+    if (p.edad <= 20 && t.stats.pj >= 22) puntos += 1;    // pibe con rodaje: explota
     puntos += rating >= 7.4 ? 1 : 0;
     if (p.flags.includes('mentorLeyenda')) puntos += 1;
+    // el techo frena el crecimiento natural (el dado y la tienda pueden romperlo)
+    if (overall(p) >= p.potencial) puntos = Math.min(puntos, rating >= 7.5 ? 1 : 0);
     const claves = { DEL: ['tir', 'rit', 'reg'], EXT: ['reg', 'rit', 'pas'], MED: ['pas', 'reg', 'tir'], DEF: ['def', 'fis', 'pas'], ARQ: ['def', 'fis', 'pas'] }[p.pos];
     for (let i = 0; i < puntos; i++) {
       const k = U.chance(0.7) ? U.pick(claves) : U.pick(['rit', 'tir', 'pas', 'reg', 'def', 'fis']);
       if (p.attr[k] < 99) { p.attr[k]++; crecimiento.push({ k, delta: 1 }); }
     }
-    if (p.edad >= 32) {
-      const perdida = p.edad >= 35 ? 3 : (p.edad >= 34 ? 2 : 1);
+    // --- declive por posición: el arquero envejece distinto que el wing ---
+    const edadDeclive = { DEL: 30, EXT: 30, MED: 31, DEF: 32, ARQ: 33 }[p.pos];
+    if (p.edad >= edadDeclive) {
+      const anios = p.edad - edadDeclive;
+      const perdida = Math.min(3, 1 + Math.floor(anios / 2));
       for (let i = 0; i < perdida; i++) {
-        const k = U.pick(['rit', 'fis', 'rit']);
+        const k = U.pick(p.pos === 'ARQ' ? ['fis', 'rit'] : ['rit', 'fis', 'rit']);
         if (p.attr[k] > 30) { p.attr[k]--; crecimiento.push({ k, delta: -1 }); }
       }
+    }
+
+    // --- vuelta del préstamo ---
+    if (p.prestamo) {
+      const padre = DATA.club(p.prestamo.padreId);
+      p.clubId = p.prestamo.padreId;
+      p.ligaId = p.prestamo.padreLigaId;
+      p.prestamo = null;
+      p.quimica = 45;
+      generarConexiones(p);
+      lineas.push({ n: 'Fin del préstamo: volvés a ' + padre.n, v: 0 });
     }
 
     // clasificación internacional para el año próximo
@@ -1179,6 +1390,14 @@
       if (!G.eleccionesVistas) G.eleccionesVistas = [];
       if (G.p.ganado === undefined) G.p.ganado = G.p.dinero;
       if (G.temporada && !G.temporada.subidas) G.temporada.subidas = {};
+      if (!G.p.potencial) G.p.potencial = Math.max(overall(G.p) + 6, 80);
+      if (!G.p.rol) { G.p.rol = G.p.titular ? 'titular' : 'rotacion'; }
+      if (G.p.prestamo === undefined) G.p.prestamo = null;
+      if (!G.rival.ovr) {
+        G.rival.ovr = overall(G.p) + U.ri(-2, 4);
+        G.rival.potencial = 74 + U.ri(0, 20);
+        G.rival.ligaId = DATA.club(G.rival.clubId).liga;
+      }
       return G;
     }
     return null;
@@ -1190,7 +1409,9 @@
     get G() { return G; },
     overall, beatActual, avanzar,
     elegirEvento, resolverOpcion, elegirEntrevista,
-    tirarDado, elegirMejora, elegirEleccion, fase, duelo,
+    tirarDado, elegirMejora, elegirEleccion, fase, duelo, rivalEstado,
+    rolProyectado, informeCantera,
+    rolNombre(rol) { return ROL_NOMBRE[rol] || rol; },
     simBloque, prepararPartido, registrarMomento, terminarPartido,
     convocar, elegibleSeleccion, torneoInit, torneoRonda,
     calcularPremios, resolverGala,
